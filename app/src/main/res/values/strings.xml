@@ -9,7 +9,7 @@
     <string name="shelf_empty_kicker">离线 · 不联网 · 不收集</string>
     <string name="shelf_import_cta">导入第一本书</string>
     <string name="shelf_empty_title">书架还空着</string>
-    <string name="shelf_empty_hint">支持 EPUB / TXT / PDF；导入后复制到应用私有目录，原文件不动。</string>
+    <string name="shelf_empty_hint">支持 EPUB / TXT / PDF / DOCX / Markdown / HTML；导入后复制到应用私有目录，原文件不动。</string>
     <string name="shelf_import">导入</string>
     <string name="shelf_importing">导入中…</string>
     <string name="shelf_meta">%1$s · %2$s · %3$s</string>

@@ -170,7 +170,7 @@ fun booksDirectory(filesDir: File): File = File(filesDir, "books")
 /**
  * 文件选择器的 MIME 过滤。
  *
- * 只用标准 MIME 而不加通配（星号斜杠星号）：加了等于不过滤，用户会选进一堆 zip/docx 再被拒。
+ * 只用标准 MIME 而不加通配（星号斜杠星号）：加了等于不过滤，用户会选进一堆 zip/apk 再被拒。
  * 少数 provider 对 EPUB 报 `application/octet-stream`，那种情况下用户可能需要换个文件管理器；
  * 这比「任何文件都能选、然后统一报不支持」体验更好。
  */
@@ -178,6 +178,11 @@ val SUPPORTED_MIME_TYPES: Array<String> = arrayOf(
     "application/epub+zip",
     "text/plain",
     "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "text/markdown",
+    "text/x-markdown",
+    "text/html",
+    "application/xhtml+xml",
 )
 
 /** 供显示与排查用：这本书的格式是否被支持（不读文件，只看扩展名）。 */

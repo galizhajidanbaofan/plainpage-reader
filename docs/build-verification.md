@@ -500,3 +500,44 @@ PROBE junk={titlepage=false, cover.xhtml=false, content.xhtml=false, chapter1=fa
 
 - 设备端仍未跑过；52 张插图纸在真机上的解码耗时只能靠 LRU 与降采样兜底。
 - EPUB 自带字号/颜色/粗斜体：P0 不解析（纯文本 + 统一排版），属 P1 的排版模型改造，已在 `docs/architecture.md` 写明代价。
+
+## 第十一轮实测（文档格式 DOCX / Markdown / HTML，2026-12-04）
+
+### 1. 命令与结果
+
+```bash
+export JAVA_HOME="<workspace>/.toolchain/jdk21"
+export ANDROID_HOME="<workspace>/.toolchain" ANDROID_SDK_ROOT="<workspace>/.toolchain"
+export ANDROID_USER_HOME="<workspace>/.toolchain/android-home"
+export GRADLE_USER_HOME="<workspace>/.toolchain/gradle-home"
+export JAVA_TOOL_OPTIONS="-Djava.io.tmpdir=<workspace>/.toolchain/tmp"
+
+rm -rf app/build/test-results          # 先清旧 XML，否则统计会把上一轮的用例算进来
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+- `BUILD SUCCESSFUL in 53s`，`tests=223 / failures=0 / errors=0`（27 个类）。
+- `lint-results-debug.xml`：`0 errors / 4 warnings`（`GradleDependency`×1、`NewerVersionAvailable`×2、`ObsoleteSdkInt`×1）。
+- 产物 `app/build/outputs/apk/debug/app-debug.apk` = **18,107,519 字节（17.27 MiB）**，比上一轮 +9,332 字节（只多代码，无新依赖、无新资源）。
+
+### 2. 本轮新增用例
+
+| 测试 | 用例数 | 覆盖 |
+|---|---|---|
+| `DocxTextExtractorTest` | 8 | 段落成行、标题样式分章、章节 offset 指向真实下标、缺 `word/document.xml`、非 ZIP、空文档、无标题样式兜底、中文版 Word 的 `1..6` 样式、超 80 字标题不当章、前置正文时首章补 0 偏移 |
+| `MarkdownTextExtractorTest` | 8 | 标题分章、强调/列表/引用记号清除、链接留文字、图片留 alt、自动链接、围栏代码保留且围栏内 `#` 不当标题、GB18030 解码、空文件、无标题兜底、前置正文补 0 偏移 |
+| `HtmlDocumentExtractorTest` | 7 | `<title>` 取名、`<h1>/<h2>` 分章、脚本与样式跳过、实体解码、短导航文字丢弃、无标题兜底、GB18030、全脚本页判空、长前置正文补 0 偏移 |
+| `DocumentTextEngineTest` | 9 | 打开 Markdown/DOCX 的元信息与目录、字符窗口取文、偏移→章节+百分比、恢复进度夹紧、`progressSink` 写回、缺文件、空文档、损坏 DOCX、关闭后不暴露内容 |
+
+### 3. 本轮踩到的坑
+
+| 现象 | 根因 | 处理 |
+|---|---|---|
+| `DocxTextExtractorTest` 两条失败：`expected:<测试文档> but was:<null>` | 测试夹具的 `docProps/core.xml` 用了未声明命名空间的 `cp:coreProperties` 前缀，命名空间感知的解析器直接失败；`coreValue()` 用 `runCatching{}.getOrNull()` 兜底，于是静默变成 null | 夹具根元素去掉前缀（真实 Word 文件两个命名空间都声明，不受影响）；用例保留，防止解析器回归 |
+| 全量跑时 `ImportRulesTest > detectFormat 都不认识时返回 null` 失败 | 旧用例把 docx 当"不支持"的反例，本轮 docx 变成支持格式 | 反例换成 `.pages` / `application/zip`，并新增一条正向用例覆盖 docx / `.markdown` / `.htm` / `.xhtml` 与 `text/x-markdown`、`application/xhtml+xml` 的 MIME 别名 |
+| `./gradlew ... --tests "...doc.*"` 报 `BUILD SUCCESSFUL in 4s` 但结果文件时间没变 | Gradle 认为该过滤任务的输入未变（过滤参数不参与新快照），直接跳过 | 需要强制重跑时加 `--rerun-tasks`；统计测试数前先 `rm -rf app/build/test-results` |
+
+### 4. 仍生效的未验证清单
+
+- 设备端仍未跑过：DOCX 的真实 Word 文件（含表格、脚注、图片）、几百页 Markdown、带大量行内标签的网页都只在合成样本上验证过。
+- 文档格式的"打开耗时"没测量：2,000,000 字符上限下 DOCX 抽取在本机 JVM 上约几百毫秒量级，未在中端机上实测。

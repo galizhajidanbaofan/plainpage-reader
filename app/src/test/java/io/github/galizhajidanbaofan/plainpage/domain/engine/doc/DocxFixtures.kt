@@ -1,0 +1,99 @@
+package io.github.galizhajidanbaofan.plainpage.domain.engine.doc
+
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * 测试用的最小 DOCX 生成器。
+ *
+ * 只写 WordprocessingML 里阅读器真正会读的部分（`word/document.xml` 的段落、样式、
+ * `docProps/core.xml` 的标题作者），不追求能被 Word 打开——测试验的是抽取，不是 OOXML 合规性。
+ */
+internal object DocxFixtures {
+
+    data class Paragraph(val style: String?, val text: String)
+
+    fun build(
+        file: File,
+        paragraphs: List<Paragraph>,
+        title: String? = null,
+        author: String? = null,
+        extraEntries: Map<String, String> = emptyMap(),
+    ): File {
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("[Content_Types].xml"))
+            zip.write(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                  <Default Extension="xml" ContentType="application/xml"/>
+                </Types>
+                """.trimIndent().toByteArray(),
+            )
+            zip.closeEntry()
+
+            zip.putNextEntry(ZipEntry("word/document.xml"))
+            zip.write(documentXml(paragraphs).toByteArray())
+            zip.closeEntry()
+
+            val metadata = listOfNotNull(
+                title?.let { "<dc:title>${escape(it)}</dc:title>" },
+                author?.let { "<dc:creator>${escape(it)}</dc:creator>" },
+            )
+            if (metadata.isNotEmpty()) {
+                zip.putNextEntry(ZipEntry("docProps/core.xml"))
+                // 根元素不带前缀：带未声明前缀的 cp:coreProperties 会让命名空间感知的解析器直接失败
+                // （真实 Word 文件对 cp 和 dc 都有声明，这里刻意只声明 dc）。
+                zip.write(
+                    """
+                    <?xml version="1.0" encoding="UTF-8"?>
+                    <coreProperties xmlns:dc="http://purl.org/dc/elements/1.1/">${metadata.joinToString("")}</coreProperties>
+                    """.trimIndent().toByteArray(),
+                )
+                zip.closeEntry()
+            }
+
+            extraEntries.forEach { (name, body) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(body.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private fun documentXml(paragraphs: List<Paragraph>): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8"?>""")
+        append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+        paragraphs.forEach { paragraph ->
+            append("<w:p>")
+            if (paragraph.style != null) {
+                append("""<w:pPr><w:pStyle w:val="${paragraph.style}"/></w:pPr>""")
+            }
+            append("""<w:r><w:t xml:space="preserve">${escape(paragraph.text)}</w:t></w:r>""")
+            append("</w:p>")
+        }
+        append("</w:body></w:document>")
+    }
+
+    private fun escape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+
+    /** 一个两章、带标题作者的标准样本。 */
+    fun standard(file: File): File = build(
+        file = file,
+        title = "测试文档",
+        author = "某作者",
+        paragraphs = listOf(
+            Paragraph(style = "Heading1", text = "第一章 起"),
+            Paragraph(style = null, text = "第一段正文，带一个 & 和 <尖括号>。"),
+            Paragraph(style = null, text = ""),
+            Paragraph(style = null, text = "第二段正文。"),
+            Paragraph(style = "Heading2", text = "第二章 承"),
+            Paragraph(style = null, text = "第三章之前的最后一段。"),
+        ),
+    )
+}

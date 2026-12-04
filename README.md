@@ -17,7 +17,7 @@
 
 ## 状态（务必先读）
 
-**当前：构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。** 下表是诚实进度。
+**当前：构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）。** 下表是诚实进度。
 
 | 能力 | 代码 | 构建 | 真机验收 |
 |---|---|---|---|
@@ -40,9 +40,13 @@
 | 阅读模式切换：左右翻页（禁纵向）/ 上下滚动（无翻页） | ✅ | ✅ 通过（含手势与分块单测） | 未验证 |
 | 打开 PDF → 按页渲染（平台 PdfRenderer，无新依赖） | ✅ | ✅ 通过 | 未验证 |
 | PDF 页码跳转 / 进度恢复（页码 + 页内比例） | ✅ | ✅ 通过（含页码换算单测） | 未验证 |
+| 打开 DOCX（`word/document.xml` → 段落文本 + 标题样式分章） | ✅ | ✅ 通过（含损坏/空文档用例） | 未验证 |
+| 打开 Markdown（标题分章、围栏代码保留、链接留字、图片留 alt） | ✅ | ✅ 通过 | 未验证 |
+| 打开 HTML（`<h1>/<h2>` 分章、脚本样式跳过、实体解码） | ✅ | ✅ 通过 | 未验证 |
+| 文档格式共用目录 / 跳章 / 进度（字符偏移） | ✅ | ✅ 通过 | 未验证 |
 | 性能目标（冷启动 <2s、大文件不 ANR） | 未开始 | — | **未测量** |
 
-已实测（2026-10-27）：`assembleDebug` 产出 **17.36 MiB / 18,198,187 字节** debug APK（其中约 5.8 MB 是内置楷体字体，见下）；**190 个单元测试全通过**（含 17 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样）；`lintDebug` **0 errors / 4 warnings**（3 条依赖版本提示、1 条自适应图标目录误报，均为已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
+已实测（2026-12-04）：`assembleDebug` 产出 **17.27 MiB / 18,107,519 字节** debug APK（其中约 5.8 MB 是内置楷体字体，见下）；**223 个单元测试全通过**（含 17 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档）；`lintDebug` **0 errors / 4 warnings**（3 条依赖版本提示、1 条自适应图标目录误报，均为已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
 
 > **字体与包体**：内置楷体用 [LXGW WenKai Lite](https://github.com/lxgw/LxgwWenKai-Lite)（SIL OFL-1.1，允许随应用分发），字体文件 9.7 MB 放在 `app/src/main/res/font/lxgw_wenkai_lite.ttf`，压缩后约给 APK 增加 5.8 MB——这是当前包体里最大的一块。宋体 / 等线用系统字体族名，不额外占包体；「默认」就是系统无衬线。如果后续要压包体，可行方向是按需下载字体包（但会打破「默认不联网」，需要单独决策），或者只保留一个内置字体。
 
@@ -99,9 +103,9 @@
 
 1. **书架**：导入、展示、删除记录；显示标题 / 封面或占位 / 格式 / 最近阅读时间。
 2. **最近阅读**：按最近打开时间排序，一键续读。
-3. **导入**：SAF 文件选择器（EPUB / TXT / PDF），不申请 `MANAGE_EXTERNAL_STORAGE`，持久化 URI 授权，**默认复制到应用私有目录**并记录原始来源。
-4. **打开与目录**：三种格式均可打开、基础渲染、章节目录、点击跳转。
-5. **进度记忆**：按书籍保存位置 —— EPUB 用 locator（href + 章节内偏移/百分比），PDF 用页码，TXT 用字符偏移。
+3. **导入**：SAF 文件选择器（EPUB / TXT / PDF / DOCX / Markdown / HTML），不申请 `MANAGE_EXTERNAL_STORAGE`，持久化 URI 授权，**默认复制到应用私有目录**并记录原始来源。
+4. **打开与目录**：各格式均可打开、基础渲染、章节目录、点击跳转（DOCX / Markdown / HTML 的目录来自标题样式与 `<h1>/<h2>`）。
+5. **进度记忆**：按书籍保存位置 —— EPUB 用 locator（href + 章节内偏移/百分比），PDF 用页码，TXT 与文档类格式用字符偏移。
 6. **异常处理**：损坏文件、编码异常、权限丢失、空目录、超大文件，都要有人话提示而不是崩溃。
 
 ### P1
@@ -123,7 +127,8 @@ UI (Compose)  ──按配置注入──▶  ThemeTokens / LayoutMode / 书架�
 ReaderEngine（统一接口：open / loadOutline / restoreProgress / saveProgress / render / close）
       ├── TxtReaderEngine    自研编码识别 + 分章
       ├── EpubReaderEngine   自研最小 EPUB2/3 解析（ZIP + OPF spine + NCX/nav）
-      └── PdfReaderEngine    Android PdfRenderer 渲染（P0 不含大纲）
+      ├── PdfReaderEngine    Android PdfRenderer 渲染（P0 不含大纲）
+      └── DocumentTextEngine DOCX / Markdown / HTML → 纯文本后走字符窗口
       │
       ▼
 Repository（Room 存书目与进度，DataStore 存外观设置，文件在私有目录）
@@ -132,6 +137,7 @@ Repository（Room 存书目与进度，DataStore 存外观设置，文件在私�
 - **UI 可切换是配置，不是 if 分支**：外观/布局通过 `AppearanceRepository` + `ThemeTokens` + `LayoutMode` 注入，业务层不认识主题。
 - **主线程只做 UI**：所有 IO / 解析 / 渲染准备都在 Dispatchers.IO 或专用单线程调度器上，大文件流式读取、按章加载、缓存有上限。
 - **EPUB 与 PDF 都不引重依赖**：EPUB 自研解析（避免 WebView 排版与包体代价），PDF 用平台 `PdfRenderer`；P0 不引 PdfBox（其依赖链会带进 BouncyCastle 三件套）。
+- **文档类格式一次性抽完再读**：DOCX 的 XML 解析一次要几百毫秒，翻页时重解析会每页卡一下，所以打开时抽成纯文本（200 万字封顶，超出截断并提示），换来稳定的翻页手感。
 
 ---
 

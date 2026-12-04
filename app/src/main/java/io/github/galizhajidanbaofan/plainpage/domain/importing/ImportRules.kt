@@ -55,9 +55,22 @@ object ImportRules {
         val normalizedMime = mimeType?.substringBefore(';')?.trim()?.lowercase()
         if (normalizedMime != null) {
             BookFormat.entries.firstOrNull { it.mimeType == normalizedMime }?.let { return it }
+            MIME_ALIASES[normalizedMime]?.let { return it }
         }
         return null
     }
+
+    /**
+     * 同一格式的其它常见 MIME。
+     *
+     * 例如 markdown 在选文件时有 `text/x-markdown`，xhtml 有 `application/xhtml+xml`；
+     * 不补这张表，用户从某些文件管理器选进来会被判成"不支持"。
+     */
+    private val MIME_ALIASES: Map<String, BookFormat> = mapOf(
+        "text/x-markdown" to BookFormat.MARKDOWN,
+        "application/xhtml+xml" to BookFormat.HTML,
+        "application/xhtml" to BookFormat.HTML,
+    )
 
     /** 私有目录内的落盘文件名：用随机 id 而非原文件名，避免重名与奇怪字符。 */
     fun storageFileName(id: String, format: BookFormat): String = "$id.${format.extension}"

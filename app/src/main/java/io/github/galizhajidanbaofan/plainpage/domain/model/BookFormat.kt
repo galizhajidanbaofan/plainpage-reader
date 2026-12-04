@@ -1,7 +1,14 @@
 package io.github.galizhajidanbaofan.plainpage.domain.model
 
 /**
- * P0 支持的三种格式。扩展名匹配不区分大小写；未知扩展名返回 null，由导入层提示用户。
+ * 阅读器支持的格式。
+ *
+ * 分两类：
+ * - **版式格式**（EPUB / PDF）：版面是文件自己决定的，引擎负责按原样还原；
+ * - **文本格式**（TXT / DOCX / MARKDOWN / HTML）：抽成纯文本后由阅读页统一排版。
+ *
+ * 扩展名匹配不区分大小写，也认几个常见别名（.markdown / .htm / .xhtml）；
+ * 未知扩展名返回 null，由导入层提示用户，绝不猜测。
  */
 enum class BookFormat(
     val extension: String,
@@ -10,12 +17,29 @@ enum class BookFormat(
     EPUB("epub", "application/epub+zip"),
     TXT("txt", "text/plain"),
     PDF("pdf", "application/pdf"),
+    DOCX("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    MARKDOWN("md", "text/markdown"),
+    HTML("html", "text/html"),
     ;
 
+    /** 是否需要先抽成纯文本再阅读（决定 UI 上显示"文档"还是"版式"的措辞）。 */
+    val isDocument: Boolean
+        get() = this == DOCX || this == MARKDOWN || this == HTML
+
     companion object {
+
+        /** 同一格式的其它常见扩展名，导入时不至于因为写全名而拒收。 */
+        private val ALIASES: Map<String, BookFormat> = mapOf(
+            "markdown" to MARKDOWN,
+            "mdtext" to MARKDOWN,
+            "htm" to HTML,
+            "xhtml" to HTML,
+        )
+
         fun fromFileName(fileName: String): BookFormat? {
             val ext = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-            return entries.firstOrNull { it.extension == ext }
+            if (ext.isEmpty()) return null
+            return entries.firstOrNull { it.extension == ext } ?: ALIASES[ext]
         }
     }
 }

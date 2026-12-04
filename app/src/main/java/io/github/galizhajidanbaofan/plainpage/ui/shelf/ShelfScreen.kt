@@ -541,4 +541,7 @@ val BookFormat.label: String
         BookFormat.EPUB -> "EPUB"
         BookFormat.TXT -> "TXT"
         BookFormat.PDF -> "PDF"
+        BookFormat.DOCX -> "DOCX"
+        BookFormat.MARKDOWN -> "MD"
+        BookFormat.HTML -> "HTML"
     }

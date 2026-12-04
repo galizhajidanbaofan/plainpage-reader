@@ -52,9 +52,23 @@ class ImportRulesTest {
 
     @Test
     fun `detectFormat 都不认识时返回 null 而不是猜成 TXT`() {
-        assertNull(ImportRules.detectFormat("book.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        assertNull(ImportRules.detectFormat("book.pages", "application/x-iwork-pages-sffpages"))
         assertNull(ImportRules.detectFormat(null, null))
         assertNull(ImportRules.detectFormat("book", "application/zip"))
+    }
+
+    @Test
+    fun `detectFormat 认文档类格式与别名`() {
+        assertEquals(
+            BookFormat.DOCX,
+            ImportRules.detectFormat("book.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        )
+        assertEquals(BookFormat.MARKDOWN, ImportRules.detectFormat("notes.md", null))
+        assertEquals(BookFormat.MARKDOWN, ImportRules.detectFormat("notes.markdown", null))
+        assertEquals(BookFormat.MARKDOWN, ImportRules.detectFormat("notes.bin", "text/x-markdown"))
+        assertEquals(BookFormat.HTML, ImportRules.detectFormat("page.html", null))
+        assertEquals(BookFormat.HTML, ImportRules.detectFormat("page.xhtml", null))
+        assertEquals(BookFormat.HTML, ImportRules.detectFormat("page.bin", "application/xhtml+xml"))
     }
 
     @Test

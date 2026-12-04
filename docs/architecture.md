@@ -53,18 +53,19 @@ di/                      AppContainer：手写组合根（不引 Hilt/Koin）
 
 ## 阅读引擎接口
 
-`domain/engine/ReaderEngine.kt` 定义统一契约，三种格式各自实现：
+`domain/engine/ReaderEngine.kt` 定义统一契约，各格式各自实现：
 
 | 实现 | 解析方式 | 进度定位 |
 |---|---|---|
 | `TxtReaderEngine` | 流式读取 + 编码探测（BOM → UTF-8 严格校验 → GBK/GB18030 回退）+ 正则分章 | 字符偏移 + 章节序号 + 百分比 |
 | `EpubReaderEngine` | 自研最小 EPUB2/3（ZIP + `container.xml` → OPF spine → NCX/nav 目录） | href + 章节内百分比 |
 | `PdfReaderEngine` | 平台 `PdfRenderer` 渲染位图 | 页码 + 页内滚动比例 |
+| `DocumentTextEngine` | DOCX（`word/document.xml`）/ Markdown / HTML 一次性抽成纯文本 | 字符偏移 + 章节序号 + 百分比（与 TXT 同一套坐标） |
 
-### 阅读页的数据流（当前已接入 TXT 与 EPUB）
+### 阅读页的数据流（当前已接入 TXT / EPUB / DOCX / Markdown / HTML）
 
 ```
-Room(book 行) ──find()──▶ ReaderViewModel ──engineFactory──▶ TxtReaderEngine / EpubReaderEngine
+Room(book 行) ──find()──▶ ReaderViewModel ──engineFactory──▶ TxtReaderEngine / EpubReaderEngine / DocumentTextEngine
                               │                                 │
                               │◀── loadOutline() / restoreProgress()
                               │
@@ -136,6 +137,23 @@ EPUB 的坐标本来是「href + 章内位置」，阅读页只有一套翻页�
 7. 解码：`EpubReaderEngine.pictureBytes(path)` 读原始字节（`EpubLimits.MAX_PICTURE_BYTES` 上限）→ `BitmapFactory` 先只读尺寸再按 `inSampleSize` 降到约 1600px 解码，4 张的 LRU 缓存；解不出来就当这一屏没有图、退回该位置正文，绝不留白屏。
 
 这套设计的代价是「图的上下文要往前翻一屏」，收益是任何一屏都不会被图挤爆，而且图片坏掉不影响读正文。
+
+### 文档格式：先抽文本，再复用同一套翻页
+
+DOCX / Markdown / HTML 的共同点是「文字量有限、能整篇进内存」，所以它们不学 EPUB 压平 ZIP、也不学 TXT 边解码边取窗口，而是**打开时一次抽完**：
+
+| 格式 | 抽取 | 章节来源 |
+|---|---|---|
+| DOCX | `DocxTextExtractor`：`word/document.xml` 里 `<w:p>` 一段一行，`<w:t>` 拼文字，`<w:tab>` 制表、`<w:br>/<w:cr>` 换行；标题作者来自 `docProps/core.xml` | `<w:pStyle w:val="Heading1..6">`（中文版 Word 的 `1..6` 也认），超 80 字的标题样式视为误判 |
+| Markdown | `MarkdownTextExtractor`：ATX 标题 → 章节、围栏代码保留内容、行首列表/引用记号去掉、链接留文字、图片留 alt | `#`..`######` |
+| HTML | `HtmlDocumentExtractor`：正文复用 EPUB 的 `HtmlTextExtractor`（同一套跳过规则），编码走 BOM → UTF-8 → GB18030 | `<h1>` / `<h2>`；首个标题前不足 40 字的导航文字丢弃 |
+
+几个刻意的取舍：
+
+- **一次性抽完而不是每次翻页解析**：DOCX 的 XML 解析一次要几百毫秒，翻页时重解析会让每页卡一下；抽完 200 万字也就约 4MB，换来稳定手感。超过 `DocumentLimits.MAX_CHARS = 2_000_000` 截断并复用「正文可能不完整」的提示位（`lossyDecoding`）。
+- **XML 解析复用 EPUB 那套加固过的 `EpubXml`**（关 DTD、关外部实体、空实体解析器）：多写一个 XML 入口就多一个 XXE 面。解析失败翻译成 `DocumentTextException` → `ReaderException`。
+- **没有新依赖**：DOCX 用 `java.util.zip` + 现有 DOM 解析器，Markdown 是纯正则，HTML 复用 EPUB 的字符扫描器。
+- **表格按单元格文字平铺、图片丢弃、页眉页脚与批注不进正文**：读得下去优先于还原版式，样式统一交给阅读页。
 
 ### PDF：一张位图一页，独立状态机
 

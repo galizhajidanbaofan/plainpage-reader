@@ -127,6 +127,45 @@ class ShelfScreenshotTest {
     @Test
     fun shelfEmpty() = render(ShelfLayout.LIST, ThemeTokensCatalog.Light, emptyList(), "05-shelf-empty.png")
 
+    /** 文档类格式（DOCX / Markdown / HTML）在书架上的样子：没有封面，回落成纸面首字样张。 */
+    @Test
+    fun shelfDocuments() {
+        val sample = listOf(
+            Book(
+                id = 11,
+                title = "会议纪要 2026",
+                format = BookFormat.DOCX,
+                localPath = "/data/books/11.docx",
+                sourceUri = "content://docs/11",
+                byteSize = 96_000L,
+                importedAt = now - 3 * day,
+                lastOpenedAt = now - 40 * 60_000L,
+                readingLocation = ReadingLocation.Txt(charOffset = 1_200, chapterIndex = 2, fraction = 0.18f),
+            ),
+            Book(
+                id = 12,
+                title = "Kotlin 笔记",
+                format = BookFormat.MARKDOWN,
+                localPath = "/data/books/12.md",
+                sourceUri = "content://docs/12",
+                byteSize = 42_000L,
+                importedAt = now - 8 * day,
+                lastOpenedAt = now - 3 * day,
+                readingLocation = ReadingLocation.Txt(charOffset = 8_400, chapterIndex = 5, fraction = 0.63f),
+            ),
+            Book(
+                id = 13,
+                title = "产品说明页",
+                format = BookFormat.HTML,
+                localPath = "/data/books/13.html",
+                sourceUri = "content://docs/13",
+                byteSize = 18_000L,
+                importedAt = now - 2 * day,
+            ),
+        )
+        render(ShelfLayout.LIST, ThemeTokensCatalog.Light, sample, "13-shelf-documents.png")
+    }
+
     /**
      * 画一张「封面」冒充从 EPUB 里抽出来的图。
      *
