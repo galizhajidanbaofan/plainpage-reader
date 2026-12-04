@@ -30,6 +30,8 @@
 | Robolectric | `org.robolectric:robolectric:4.17` | **MIT** | POM 已直接核实（`The MIT License`，https://robolectric.org） | **testImplementation**（JVM 上跑 Android 资源/图形，不进 APK） |
 | Roborazzi（roborazzi / roborazzi-compose） | `io.github.takahirom.roborazzi:roborazzi:1.77.0`、`roborazzi-compose:1.77.0` | Apache-2.0 | POM 已直接核实 | **testImplementation**（离屏截图，不进 APK） |
 | Compose UI Test（ui-test-junit4 / ui-test-manifest） | 随 Compose BOM `2026.09.00` | Apache-2.0 | Google 官方 androidx 组件 | testImplementation / debugImplementation（不进 release APK） |
+| Media3：exoplayer / extractor / ui-compose / session | `androidx.media3:*:1.11.1`（exoplayer / extractor / ui-compose / session） | Apache-2.0 | 四个 POM 的 `<licenses>` 逐个直接核实（均为 `The Apache Software License, Version 2.0`，见 https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer/1.11.1/media3-exoplayer-1.11.1.pom 等同路径） | implementation（媒体条目用；只播放本地文件） |
+| Media3 传递依赖：common / common-ktx / container / decoder / datasource / database | `androidx.media3:*:1.11.1`（实测解析出 10 个 media3 模块，版本一致） | Apache-2.0 | 与上面同源（AndroidX 统一许可）；`./gradlew app:dependencies --configuration debugRuntimeClasspath` 实测清单见 docs/build-verification.md | implementation |
 
 ### 随应用分发的非代码资源
 
@@ -44,6 +46,8 @@
 > EPL-1.0 说明：JUnit 4 是弱 copyleft，但仅作开发期测试框架、不随产物分发，因此不影响 Apache-2.0 主许可证与对外分发。已限定为 `testImplementation`。若需更干净的许可证面，可换 TestNG（Apache-2.0）。
 
 > **PDF 没有第三方依赖**：PDF 渲染用平台的 `android.graphics.pdf.PdfRenderer`（AOSP，Apache-2.0，随 Android 系统提供，不打包进 APK）。P0 不引 PdfBox-Android，理由见「三、已评估并放弃引入」。
+
+> **Media3 的权限影响（已实测，不靠推断）**：`media3-exoplayer:1.11.1` 与 `media3-common:1.11.1` 的 AAR manifest 会合并进 `android.permission.ACCESS_NETWORK_STATE` 与 `android.permission.WAKE_LOCK`。本项目只播本地文件，已在 `app/src/main/AndroidManifest.xml` 用 `tools:node="remove"` 显式移除 `ACCESS_NETWORK_STATE`；合并后的 manifest 实测只剩 `WAKE_LOCK`（后台播放需要，非危险权限）与 androidx 的 `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，**仍然没有 `INTERNET`**。每次升级 Media3 都要重跑这条核查。
 
 ## 二、计划引入（引入时逐项复核版本与传递依赖）
 

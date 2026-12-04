@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         刻意不声明 android.permission.INTERNET：
         简页 P0 是纯离线应用，无任何网络能力。若未来引入在线功能，
         必须先在 docs/architecture.md 与 README 中说明理由并更新隐私说明。
     -->
+
+    <!--
+        Media3 的 media3-exoplayer / media3-common 会把 ACCESS_NETWORK_STATE 合并进来。
+        本项目只播放本地文件，从不需要网络状态查询，因此显式移除，
+        保证「安装包里没有任何网络相关权限」这条承诺仍然成立。
+        WAKE_LOCK 保留：后台播放有声书时需要它保持唤醒（不属于危险权限，也不涉及网络）。
+    -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
 
     <application
         android:name=".PlainPageApplication"

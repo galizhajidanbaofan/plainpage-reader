@@ -583,3 +583,56 @@ rm -rf app/build/test-results
 - 没有跑过真实的 Writer `.odt`（LibreOffice 导出的样式/分节/多级列表比样本复杂得多）、真实的 Word 导出 `.rtf`（含中文代码页混排与大表格）、真实的 `.cbz` 漫画包（页数上千、单页 8MB 扫描图）。
 - 打开耗时没有实测（ODT/RTF 都是一次性抽完再读，长文档首次打开会有可感知的等待）。
 
+## 第十三轮实测（媒体依赖引入核查，2026-12-04）
+
+目的：为「媒体条目」（有声书 / 视频）解决前置条件——把 Media3 依赖拉下来，并**实测**它对权限与包体的影响，不靠推断。
+
+### 版本核实（Maven 元数据直查）
+
+- `https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer/maven-metadata.xml`：共 79 个版本，`latest_any=1.12.0-rc01`，**选用最新稳定版 `1.11.1`**（1.12 还在 RC，不用）。
+- 逐个 POM 核实许可证：`media3-exoplayer` / `media3-extractor` / `media3-ui-compose` / `media3-session` 的 `<licenses>` 都是 `The Apache Software License, Version 2.0`。
+- 实测不存在的 artifact：`media3-decoder-flac:1.11.1`、`media3-decoder-vp9:1.11.1`（404）。FLAC/Opus 解码走系统 MediaCodec，不需要额外模块。
+
+### 实际进入构建的模块（`app:dependencies --configuration debugRuntimeClasspath`）
+
+`media3-exoplayer`、`media3-extractor`、`media3-ui-compose`、`media3-session`、`media3-common`、`media3-common-ktx`、`media3-container`、`media3-decoder`、`media3-datasource`、`media3-database` —— 共 10 个模块，版本全部 `1.11.1`，无 `media3-cast`（未被打进运行时）。
+
+### 权限核查（合并后 manifest 实测）
+
+引入前：无任何 `uses-permission`。
+引入后首测：
+
+```
+uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"
+uses-permission android:name="android.permission.WAKE_LOCK"
+uses-permission android:name="io.github.galizhajidanbaofan.plainpage.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+```
+
+`manifest-merger-debug-report.txt` 显示 `ACCESS_NETWORK_STATE` 由 `media3-exoplayer:1.11.1`（及 `media3-common`）注入。本项目只播本地文件，已在 `app/src/main/AndroidManifest.xml` 加 `tools:node="remove"` 移除；重建后实测只剩：
+
+```
+uses-permission android:name="android.permission.WAKE_LOCK"
+uses-permission android:name="io.github.galizhajidanbaofan.plainpage.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+```
+
+**仍然没有 `INTERNET`**——这条承诺没有被依赖破坏。
+
+### 包体影响
+
+| 时点 | debug APK | 说明 |
+| --- | --- | --- |
+| 引入前（`f3b74cd`） | 18,174,461 字节（17.33 MiB） | 无媒体依赖 |
+| 引入后（未写媒体代码） | **21,452,460 字节（20.46 MiB）** | +3,278,000 字节（+3.1 MiB），全部来自未使用但已打包的 Media3 类 |
+
+注：debug 构建不裁剪代码，release 经 R8 会明显更少；但「包体进入 20 MB 档」这个事实要先记录在案。
+
+### 坑表
+
+1. `media3-decoder-flac` / `media3-decoder-vp9` 在 1.11.1 下不存在（404），不要凭记忆加依赖；先查 maven 元数据与 POM。
+2. 依赖里的 `uses-permission` 不会报错、也不会被 lint 拦截，只有看**合并后**的 `AndroidManifest.xml` 才看得见；`INTERNET` 没进来不代表「没有网络相关权限变化」（这里来的就是 `ACCESS_NETWORK_STATE`）。
+3. 用 `tools:node="remove"` 移除后必须复跑 `assembleDebug` 并重新 grep 合并后 manifest，否则只是改了源文件、没验证结果。
+
+### 本轮未验证
+
+- 没有实际播放任何媒体文件（本轮只拉依赖 + 核查权限/包体，功能代码留给后续节点）。
+- release + R8 后的包体增幅未测。
