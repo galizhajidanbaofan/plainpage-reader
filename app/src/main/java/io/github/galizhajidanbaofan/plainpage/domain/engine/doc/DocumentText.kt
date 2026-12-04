@@ -1,9 +1,9 @@
 package io.github.galizhajidanbaofan.plainpage.domain.engine.doc
 
 /**
- * 已经抽成纯文本的文档（DOCX / Markdown / HTML）。
+ * 已经抽成纯文本的文档（DOCX / Markdown / HTML / ODT / RTF）。
  *
- * 这三种格式的共同点：**文字量有限、可以整篇放进内存**，所以不需要像 EPUB 那样压平整个 ZIP，
+ * 这几种格式的共同点：**文字量有限、可以整篇放进内存**，所以不需要像 EPUB 那样压平整个 ZIP，
  * 也不需要像 TXT 那样边解码边取窗口。抽出文本后即可复用阅读页那套「字符窗口翻页」。
  *
  * [chapters] 的 [DocumentChapter.charStart] 是本章标题在 [text] 里的字符下标；

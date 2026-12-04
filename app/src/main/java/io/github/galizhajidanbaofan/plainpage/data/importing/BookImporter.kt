@@ -183,6 +183,10 @@ val SUPPORTED_MIME_TYPES: Array<String> = arrayOf(
     "text/x-markdown",
     "text/html",
     "application/xhtml+xml",
+    "application/vnd.oasis.opendocument.text",
+    "application/rtf",
+    "text/rtf",
+    "application/vnd.comicbook+zip",
 )
 
 /** 供显示与排查用：这本书的格式是否被支持（不读文件，只看扩展名）。 */

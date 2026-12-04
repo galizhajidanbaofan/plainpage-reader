@@ -72,6 +72,19 @@ class ImportRulesTest {
     }
 
     @Test
+    fun `detectFormat 认 ODT RTF 与 CBZ`() {
+        assertEquals(BookFormat.ODT, ImportRules.detectFormat("report.odt", null))
+        assertEquals(
+            BookFormat.ODT,
+            ImportRules.detectFormat("report.bin", "application/vnd.oasis.opendocument.text"),
+        )
+        assertEquals(BookFormat.RTF, ImportRules.detectFormat("letter.rtf", null))
+        assertEquals(BookFormat.RTF, ImportRules.detectFormat("letter.bin", "text/rtf"))
+        assertEquals(BookFormat.CBZ, ImportRules.detectFormat("comic.cbz", null))
+        assertEquals(BookFormat.CBZ, ImportRules.detectFormat("comic.bin", "application/vnd.comicbook+zip"))
+    }
+
+    @Test
     fun `storageFileName 用随机 id 加格式扩展名`() {
         assertEquals("abc-123.epub", ImportRules.storageFileName("abc-123", BookFormat.EPUB))
         assertEquals("abc-123.txt", ImportRules.storageFileName("abc-123", BookFormat.TXT))

@@ -326,7 +326,9 @@ private fun ReaderRoute(
             color = LocalThemeTokens.current.paper,
             modifier = Modifier.fillMaxSize(),
         ) {}
-        BookFormat.PDF -> PdfReaderScreen(bookId = bookId, container = container, onBack = onBack)
+        BookFormat.PDF,
+        BookFormat.CBZ,
+        -> PdfReaderScreen(bookId = bookId, container = container, onBack = onBack)
         else -> ReaderScreen(bookId = bookId, container = container, onBack = onBack)
     }
 }

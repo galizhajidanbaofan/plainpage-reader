@@ -60,7 +60,8 @@ di/                      AppContainer：手写组合根（不引 Hilt/Koin）
 | `TxtReaderEngine` | 流式读取 + 编码探测（BOM → UTF-8 严格校验 → GBK/GB18030 回退）+ 正则分章 | 字符偏移 + 章节序号 + 百分比 |
 | `EpubReaderEngine` | 自研最小 EPUB2/3（ZIP + `container.xml` → OPF spine → NCX/nav 目录） | href + 章节内百分比 |
 | `PdfReaderEngine` | 平台 `PdfRenderer` 渲染位图 | 页码 + 页内滚动比例 |
-| `DocumentTextEngine` | DOCX（`word/document.xml`）/ Markdown / HTML 一次性抽成纯文本 | 字符偏移 + 章节序号 + 百分比（与 TXT 同一套坐标） |
+| `DocumentTextEngine` | DOCX（`word/document.xml`）/ ODT（`content.xml`）/ RTF（自写 tokenizer）/ Markdown / HTML 一次性抽成纯文本 | 字符偏移 + 章节序号 + 百分比（与 TXT 同一套坐标） |
+| `ComicReaderEngine` | CBZ 里按自然序取图、降采样解码成整页位图 | 页码 + 页内比例（与 PDF 同一套坐标） |
 
 ### 阅读页的数据流（当前已接入 TXT / EPUB / DOCX / Markdown / HTML）
 
@@ -137,6 +138,19 @@ EPUB 的坐标本来是「href + 章内位置」，阅读页只有一套翻页�
 7. 解码：`EpubReaderEngine.pictureBytes(path)` 读原始字节（`EpubLimits.MAX_PICTURE_BYTES` 上限）→ `BitmapFactory` 先只读尺寸再按 `inSampleSize` 降到约 1600px 解码，4 张的 LRU 缓存；解不出来就当这一屏没有图、退回该位置正文，绝不留白屏。
 
 这套设计的代价是「图的上下文要往前翻一屏」，收益是任何一屏都不会被图挤爆，而且图片坏掉不影响读正文。
+
+### 分页位图：PDF 与 CBZ 共用一套阅读页
+
+`PdfReaderEngine`（`PdfRenderer` 画页）和 `ComicReaderEngine`（ZIP 里解码图片）在阅读页上的需求一模一样：
+总页数、每页高宽比（占位用）、按屏幕宽度渲染一页。所以抽出 `PagedReaderEngine`（`domain/engine/paged/PagedReaderEngine.kt`，
+继承 `ReaderEngine` 并加 `pageCount` / `aspectOf` / `pageImage`），两个引擎都实现它，
+`PdfReaderViewModel` + `PdfReaderScreen` 一份代码同时服务 PDF 与 CBZ。
+
+CBZ 的三个约定：
+
+- 只支持 CBZ（CBR 是 RAR、CB7 要 7z，解码器许可证要单独核实，P0 不引入）；
+- 页面按文件名**自然排序**（`p2.jpg` 在 `p10.jpg` 前），不是字节序；
+- 单页 16MB 上限、总页数 5000 上限、解码时按目标宽做 `inSampleSize` + 缩放，避免整页扫描图打爆内存。
 
 ### 文档格式：先抽文本，再复用同一套翻页
 

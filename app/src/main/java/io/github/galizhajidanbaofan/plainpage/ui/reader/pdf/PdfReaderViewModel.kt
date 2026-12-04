@@ -9,7 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
 import io.github.galizhajidanbaofan.plainpage.domain.engine.pdf.PdfPageMath
-import io.github.galizhajidanbaofan.plainpage.domain.engine.pdf.PdfReaderEngine
+import io.github.galizhajidanbaofan.plainpage.domain.engine.paged.PagedReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
@@ -52,7 +52,7 @@ sealed interface PdfReaderUiState {
 class PdfReaderViewModel(
     private val bookId: Long,
     private val repository: BookRepository,
-    private val engineFactory: (Book) -> PdfReaderEngine?,
+    private val engineFactory: (Book) -> PagedReaderEngine?,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<PdfReaderUiState>(PdfReaderUiState.Loading)
@@ -62,7 +62,7 @@ class PdfReaderViewModel(
     private val _scrollFraction = MutableStateFlow(0f)
     val scrollFraction: StateFlow<Float> = _scrollFraction.asStateFlow()
 
-    private var engine: PdfReaderEngine? = null
+    private var engine: PagedReaderEngine? = null
     private var pageCount = 0
     private var pageIndex = 0
     private var viewportWidth = 0
@@ -239,7 +239,7 @@ class PdfReaderViewModel(
                     PdfReaderViewModel(
                         bookId = bookId,
                         repository = container.bookRepository,
-                        engineFactory = { book -> container.createEngine(book) as? PdfReaderEngine },
+                        engineFactory = { book -> container.createEngine(book) as? PagedReaderEngine },
                     )
                 }
             }

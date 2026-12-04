@@ -9,6 +9,7 @@ import io.github.galizhajidanbaofan.plainpage.data.repository.RoomBookRepository
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.doc.DocumentTextEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.epub.EpubReaderEngine
+import io.github.galizhajidanbaofan.plainpage.domain.engine.comic.ComicReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.pdf.PdfReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.txt.TxtReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
@@ -44,9 +45,14 @@ class AppContainer(context: Context) {
         BookFormat.PDF -> PdfReaderEngine(
             progressSink = { location, _ -> bookRepository.saveLocation(book.id, location) },
         )
+        BookFormat.CBZ -> ComicReaderEngine(
+            progressSink = { location, _ -> bookRepository.saveLocation(book.id, location) },
+        )
         BookFormat.DOCX,
         BookFormat.MARKDOWN,
         BookFormat.HTML,
+        BookFormat.ODT,
+        BookFormat.RTF,
         -> DocumentTextEngine(
             progressSink = { location, _ -> bookRepository.saveLocation(book.id, location) },
         )

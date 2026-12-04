@@ -84,7 +84,7 @@ internal object DocxTextExtractor {
                 text = body,
                 chapters = chapters.ifEmpty {
                     listOf(DocumentChapter(DocumentLimits.FALLBACK_CHAPTER, 0))
-                }.let(::ensureStartsWithZero),
+                }.let(DocumentTextSupport::ensureStartsWithZero),
                 truncated = truncated,
             )
         }
@@ -117,13 +117,6 @@ internal object DocxTextExtractor {
     private fun isHeading(style: String?): Boolean {
         val normalized = style?.trim()?.lowercase() ?: return false
         return normalized == "title" || HEADING_STYLE.matches(normalized)
-    }
-
-    /** 目录第一项必须从 0 开始（章节标题在正文里紧跟着就出现，前面没有内容）。 */
-    private fun ensureStartsWithZero(chapters: List<DocumentChapter>): List<DocumentChapter> {
-        if (chapters.isEmpty()) return listOf(DocumentChapter(DocumentLimits.FALLBACK_CHAPTER, 0))
-        if (chapters.first().charStart == 0) return chapters
-        return listOf(DocumentChapter(DocumentLimits.FALLBACK_CHAPTER, 0)) + chapters
     }
 
     private fun coreValue(archive: ZipFile, tag: String): String? {

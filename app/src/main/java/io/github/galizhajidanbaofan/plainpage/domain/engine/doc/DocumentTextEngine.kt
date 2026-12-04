@@ -13,9 +13,9 @@ import java.io.File
 import java.io.FileNotFoundException
 
 /**
- * DOCX / Markdown / HTML 的阅读引擎。
+ * DOCX / Markdown / HTML / ODT / RTF 的阅读引擎。
  *
- * 三种格式共享同一条路径：**打开时整篇抽成纯文本**（[DocumentText]），之后按字符窗口取正文，
+ * 这几种格式共享同一条路径：**打开时整篇抽成纯文本**（[DocumentText]），之后按字符窗口取正文，
  * 与 TXT 的阅读页完全同构——所以目录跳转、翻页、滚动、进度保存都不用为它们写第二套。
  *
  * 与 TXT 的差别只在"正文从哪来"：TXT 边解码边取窗口（文件可以很大），这里一次性抽完放内存
@@ -118,6 +118,8 @@ class DocumentTextEngine(
         BookFormat.DOCX -> DocxTextExtractor.extract(file)
         BookFormat.MARKDOWN -> MarkdownTextExtractor.extract(file)
         BookFormat.HTML -> HtmlDocumentExtractor.extract(file)
+        BookFormat.ODT -> OdtTextExtractor.extract(file)
+        BookFormat.RTF -> RtfTextExtractor.extract(file)
         else -> throw DocumentTextException(
             DocumentTextException.Kind.CORRUPTED,
             "不是文档格式：${format.extension}",

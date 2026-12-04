@@ -544,4 +544,7 @@ val BookFormat.label: String
         BookFormat.DOCX -> "DOCX"
         BookFormat.MARKDOWN -> "MD"
         BookFormat.HTML -> "HTML"
+        BookFormat.ODT -> "ODT"
+        BookFormat.RTF -> "RTF"
+        BookFormat.CBZ -> "CBZ"
     }

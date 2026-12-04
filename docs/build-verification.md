@@ -541,3 +541,45 @@ rm -rf app/build/test-results          # 先清旧 XML，否则统计会把上�
 
 - 设备端仍未跑过：DOCX 的真实 Word 文件（含表格、脚注、图片）、几百页 Markdown、带大量行内标签的网页都只在合成样本上验证过。
 - 文档格式的"打开耗时"没测量：2,000,000 字符上限下 DOCX 抽取在本机 JVM 上约几百毫秒量级，未在中端机上实测。
+
+---
+
+## 第十二轮实测（ODT / RTF / CBZ，2026-12-04）
+
+命令（工作区根的 `.toolchain` 内工具链，全部绝对路径 + `--offline`）：
+
+```bash
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+结果：
+
+| 项目 | 实测值 |
+| --- | --- |
+| 单元测试 | **250 个 / 35 个类全通过**，0 失败 0 跳过 |
+| lint | **0 error / 4 warning**（`GradleDependency`、`NewerVersionAvailable`×2、`ObsoleteSdkInt`） |
+| APK | **18,174,461 字节（17.33 MiB）** |
+
+本轮新增用例：
+
+| 测试类 | 例数 | 覆盖 |
+| --- | --- | --- |
+| `OdtTextExtractorTest` | 8 | 标题作者、`text:h` 分章、`text:s`/`text:tab`/`text:line-break` 还原、表格按行平铺、脚注批注丢弃、缺 `content.xml`、非 ZIP、空正文、无标题时补「正文」 |
+| `RtfTextExtractorTest` | 9 | 段落与转义花括号/反斜杠、字体表/样式表/图片目的地跳过、`\info` 里的标题作者、`\uN` 少代理、`\'hh` 按 `\ansicpg936` 解码、`\tab`/`\cell`、正文切章、非 RTF、空文档 |
+| `ComicReaderEngineTest` | 8 | 自然序排页（`p2` 在 `p10` 前）、非图片条目忽略、按目标宽降采样、进度夹紧、目录一页一条、无图片 EMPTY、非 ZIP CORRUPTED、文件缺失 |
+| `ImportRulesTest` | +1 | ODT（扩展名与 MIME）、RTF（扩展名与 MIME）、CBZ（扩展名与 MIME） |
+
+坑表：
+
+1. `OdtTextExtractor` 里对 `Element` 调了只存在于 `Document` 的 `elements()`（`epub/EpubXml.kt:65` 的扩展），编译报 `Unresolved reference ... receiver type mismatch`；改成自写 `rowsOf()` 后又误删了 `import ...epub.elements`，`root.elements(...)` 两处一起报错。教训：删 import 前先 `grep` 该符号的全部用法。
+2. RTF 抽出来的文字顺序会错乱：普通字符先攒进 `pending` 等按代码页解码，而 `\{`、`\uN`、`\par` 是直接写入结果串，导致 `带 {大括号}` 变成 `带{ 大括号}`。修法是「直接写之前先 flush pending」，并拆成 `append()`（先 flush）+ `appendDirect()`（真写）避免递归。
+3. RTF 的 `\info` 整组在 `SKIP_DESTINATIONS` 里，而 `\title`/`\author` 又在 `\info` 里面——原来的实现先判跳过再判捕获，标题永远收不到。改成**先判捕获、再判跳过**，并允许捕获期间写 `pending`。
+4. 测试里直接往 RTF 写 UTF-8 中文会变成乱码：引擎按单字节代码页读，非 ASCII 必须写成 `\'hh` 或 `\uN`。测试统一用 `escape()` 助手把中文转成 `\uN?`。
+5. `ComicReaderEngine` 用了 `InputStream.readNBytes`，lint 报 `NewApi`（API 33，minSdk 26）；换成自写 `readAtMost()` 后回到 0 error。
+
+未验证：
+
+- 没有跑过真实的 Writer `.odt`（LibreOffice 导出的样式/分节/多级列表比样本复杂得多）、真实的 Word 导出 `.rtf`（含中文代码页混排与大表格）、真实的 `.cbz` 漫画包（页数上千、单页 8MB 扫描图）。
+- 打开耗时没有实测（ODT/RTF 都是一次性抽完再读，长文档首次打开会有可感知的等待）。
+

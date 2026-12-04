@@ -11,6 +11,7 @@ import io.github.galizhajidanbaofan.plainpage.domain.engine.BookMetadata
 import io.github.galizhajidanbaofan.plainpage.domain.engine.OutlineItem
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
+import io.github.galizhajidanbaofan.plainpage.domain.engine.paged.PagedReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,7 @@ import java.io.File
  */
 class PdfReaderEngine(
     private val progressSink: (suspend (ReadingLocation, Float) -> Unit)? = null,
-) : ReaderEngine {
+) : PagedReaderEngine {
 
     private var descriptor: ParcelFileDescriptor? = null
     private var renderer: PdfRenderer? = null
@@ -52,7 +53,7 @@ class PdfReaderEngine(
     }
 
     /** 总页数；未打开时为 0。 */
-    val pageCount: Int
+    override val pageCount: Int
         get() = renderer?.pageCount ?: 0
 
     override suspend fun open(book: Book): BookMetadata = withContext(Dispatchers.IO) {
@@ -126,7 +127,7 @@ class PdfReaderEngine(
     }
 
     /** 该页的高宽比（宽/高）；读不到时返回 null，UI 用默认 A4 比例占位。 */
-    suspend fun aspectOf(index: Int): Float? = withContext(Dispatchers.IO) {
+    override suspend fun aspectOf(index: Int): Float? = withContext(Dispatchers.IO) {
         val size = sizeOf(index) ?: return@withContext null
         size.width.toFloat() / size.height
     }
@@ -135,7 +136,7 @@ class PdfReaderEngine(
      * 把第 [index] 页渲染成位图。宽度由调用方按屏幕宽度给（px）。
      * 同一页重复请求命中缓存；渲染失败返回 null，由 UI 显示占位，不崩。
      */
-    suspend fun pageImage(index: Int, targetWidthPx: Int): ImageBitmap? = renderLock.withLock {
+    override suspend fun pageImage(index: Int, targetWidthPx: Int): ImageBitmap? = renderLock.withLock {
         val active = renderer ?: return@withLock null
         if (index !in 0 until active.pageCount) return@withLock null
         bitmapCache[index]?.let { return@withLock it }

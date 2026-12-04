@@ -70,6 +70,10 @@ object ImportRules {
         "text/x-markdown" to BookFormat.MARKDOWN,
         "application/xhtml+xml" to BookFormat.HTML,
         "application/xhtml" to BookFormat.HTML,
+        "text/rtf" to BookFormat.RTF,
+        "application/x-rtf" to BookFormat.RTF,
+        "application/x-cbz" to BookFormat.CBZ,
+        "application/comicbook+zip" to BookFormat.CBZ,
     )
 
     /** 私有目录内的落盘文件名：用随机 id 而非原文件名，避免重名与奇怪字符。 */

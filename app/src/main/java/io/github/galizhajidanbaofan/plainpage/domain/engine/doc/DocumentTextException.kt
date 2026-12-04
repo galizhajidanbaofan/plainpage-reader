@@ -1,6 +1,6 @@
 package io.github.galizhajidanbaofan.plainpage.domain.engine.doc
 
-/** DOCX / Markdown / HTML 抽取阶段的失败原因，由 [DocumentTextEngine] 翻译成 [io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException]。 */
+/** DOCX / Markdown / HTML / ODT / RTF 抽取阶段的失败原因，由 [DocumentTextEngine] 翻译成 [io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException]。 */
 internal class DocumentTextException(
     val kind: Kind,
     message: String,
