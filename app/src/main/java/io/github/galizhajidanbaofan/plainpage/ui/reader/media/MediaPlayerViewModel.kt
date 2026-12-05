@@ -1,7 +1,9 @@
 package io.github.galizhajidanbaofan.plainpage.ui.reader.media
 
+import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -9,17 +11,22 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.text.CueGroup
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import io.github.galizhajidanbaofan.plainpage.data.cover.CoverStore
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaPlayback
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.SubtitleSidecar
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
+import io.github.galizhajidanbaofan.plainpage.playback.MediaPlaybackService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +54,11 @@ sealed interface MediaUiState {
         val speed: Float,
         /** 画面宽高比（宽/高）；音频也留着，UI 用它撑占位高度。 */
         val aspect: Float,
+        /** 当前这一帧要显示的字幕（可能多行）；没有就是 null。 */
+        val subtitle: String? = null,
+        /** 是否有可用字幕轨（外挂或内嵌）；没有就不显示字幕开关。 */
+        val hasSubtitles: Boolean = false,
+        val subtitlesEnabled: Boolean = true,
     ) : MediaUiState {
 
         val fraction: Float get() = MediaPlayback.fraction(positionMs, durationMs)
@@ -56,10 +68,10 @@ sealed interface MediaUiState {
 /**
  * 媒体（有声书 / 视频）的播放状态。
  *
- * 与文本阅读页的区别：进度坐标是「毫秒」而不是「字符偏移」，所以这里直接持有
- * ExoPlayer 而不是走 ReaderEngine；共同点是「退出即写库、重进即恢复」这套约定。
+ * 播放器本身活在 [MediaPlaybackService] 里（这样退出界面还能继续播、锁屏能控制），
+ * 这里只持有 `MediaController` 遥控它；进度坐标是「毫秒」，与文本阅读页的字符偏移并行。
  *
- * 线程约定：ExoPlayer 只在主线程创建、操作；读写文件与封面在 IO 线程。
+ * 线程约定：Controller 在主线程创建与调用；读写文件、封面在 IO。
  */
 class MediaPlayerViewModel(
     private val bookId: Long,
@@ -71,14 +83,17 @@ class MediaPlayerViewModel(
     private val _state = MutableStateFlow<MediaUiState>(MediaUiState.Loading)
     val state: StateFlow<MediaUiState> = _state.asStateFlow()
 
-    /** 视频画面用。音频时为 null（不挂 Surface，省一份渲染开销）。 */
-    var player: ExoPlayer? = null
+    /** 视频画面用。连接成功前为 null。 */
+    var player: Player? = null
         private set
 
+    private var controller: MediaController? = null
     private var durationMs = 0L
     private var lastSavedPosition = -1L
     private var lastSavedAt = 0L
     private var speed = 1.0f
+    private var subtitlesEnabled = true
+    private var subtitleText: String? = null
     private var ticker: Job? = null
 
     init {
@@ -88,43 +103,87 @@ class MediaPlayerViewModel(
     private suspend fun open() {
         val book = repository.find(bookId)
         if (book == null) {
-            _state.value = MediaUiState.Failed(ReaderException.Reason.FILE_MISSING)
+            fail(ReaderException.Reason.FILE_MISSING)
             return
         }
         repository.markOpened(bookId, System.currentTimeMillis())
         val file = File(book.localPath)
         if (!file.isFile) {
-            _state.value = MediaUiState.Failed(ReaderException.Reason.FILE_MISSING)
+            fail(ReaderException.Reason.FILE_MISSING)
             return
         }
         val kind = book.format.mediaKind
         if (kind == null) {
-            _state.value = MediaUiState.Failed(ReaderException.Reason.UNKNOWN)
+            fail(ReaderException.Reason.UNKNOWN)
             return
         }
 
-        // 播放器必须建在主线程；viewModelScope 默认就是 Main.immediate。
-        val created = ExoPlayer.Builder(appContext).build().apply {
-            setHandleAudioBecomingNoisy(true)
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-            prepare()
-        }
-        player = created
         viewModelScope.launch { ensureCover(book, kind) }
+
+        val sidecars = SubtitleSidecar.findFor(file)
+        val mediaItem = buildMediaItem(file, sidecars.map { it.file }, book)
+
+        val token = SessionToken(appContext, ComponentName(appContext, MediaPlaybackService::class.java))
+        val future = MediaController.Builder(appContext, token).buildAsync()
+        future.addListener(
+            {
+                val created = runCatching { future.get() }.getOrNull()
+                if (created == null) {
+                    fail(ReaderException.Reason.CORRUPTED)
+                    return@addListener
+                }
+                attach(created, mediaItem, book, kind)
+            },
+            ContextCompat.getMainExecutor(appContext),
+        )
+    }
+
+    private fun buildMediaItem(file: File, subtitles: List<File>, book: Book): MediaItem {
+        val builder = MediaItem.Builder()
+            .setUri(Uri.fromFile(file))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(book.title)
+                    .setArtist(book.author ?: "")
+                    .build(),
+            )
+        if (subtitles.isNotEmpty()) {
+            builder.setSubtitleConfigurations(
+                subtitles.map { subtitle ->
+                    MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(subtitle))
+                        .setMimeType(mimeTypeOf(subtitle))
+                        .setLanguage(languageOf(subtitle))
+                        .setLabel(subtitle.name)
+                        .build()
+                },
+            )
+        }
+        return builder.build()
+    }
+
+    private fun attach(created: MediaController, mediaItem: MediaItem, book: Book, kind: MediaKind) {
+        controller = created
+        player = created
         created.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                publish(created, kind, book)
-            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) = publish(created, book, kind)
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                // 时长要等 READY 才准：有些容器要解析完索引才有 duration。
                 if (playbackState == Player.STATE_READY) {
                     durationMs = created.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: durationMs
+                    applySubtitleSelection(created)
                 }
                 if (playbackState == Player.STATE_ENDED) {
+                    subtitleText = null
                     savePosition(created.duration)
                 }
-                publish(created, kind, book)
+                publish(created, book, kind)
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = publish(created, book, kind)
+
+            override fun onCues(cueGroup: CueGroup) {
+                subtitleText = cueText(cueGroup).takeIf { subtitlesEnabled }
+                publish(created, book, kind)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -132,24 +191,42 @@ class MediaPlayerViewModel(
             }
         })
 
-        // 恢复进度：只在旧记录的上界内夹紧（文件被替换成更短的版本时不越界）。
+        created.setMediaItem(mediaItem)
+        created.setPlaybackSpeed(speed)
+        created.prepare()
+
+        // 恢复进度：夹在旧记录的上界内，文件被换成更短的版本也不越界。
         val restored = (book.readingLocation as? ReadingLocation.Media)
             ?.let { MediaPlayback.clampPosition(it.positionMs, it.durationMs) }
             ?: 0L
-        if (restored > 0L) {
-            created.seekTo(restored)
-        }
+        if (restored > 0L) created.seekTo(restored)
         lastSavedPosition = restored
 
-        publish(created, kind, book, book.coverPath)
-        startTicker(created, kind, book)
+        publish(created, book, kind, book.coverPath)
+        startTicker(created, book, kind)
+    }
+
+    /** 字幕轨只在「用户开启」时打开；关掉时彻底禁用文本轨，省一次排版。 */
+    private fun applySubtitleSelection(created: MediaController) {
+        runCatching {
+            created.trackSelectionParameters = created.trackSelectionParameters
+                .buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesEnabled)
+                .build()
+        }
+    }
+
+    private fun cueText(cueGroup: CueGroup): String? {
+        val lines = cueGroup.cues.mapNotNull { cue -> cue.text?.toString()?.trim() }
+            .filter { it.isNotEmpty() }
+        return if (lines.isEmpty()) null else lines.joinToString("\n")
     }
 
     private fun publish(
-        created: ExoPlayer,
-        kind: MediaKind,
+        created: Player,
         book: Book,
-        coverPath: String? = (book.coverPath),
+        kind: MediaKind,
+        coverPath: String? = book.coverPath,
     ) {
         val duration = created.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: durationMs
         if (duration > 0L) durationMs = duration
@@ -164,6 +241,7 @@ class MediaPlayerViewModel(
         } else {
             COVER_ASPECT
         }
+        val hasSubtitles = created.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
         _state.value = MediaUiState.Ready(
             kind = kind,
             title = book.title,
@@ -174,50 +252,65 @@ class MediaPlayerViewModel(
             isPlaying = created.isPlaying,
             speed = speed,
             aspect = aspect,
+            subtitle = subtitleText.takeIf { subtitlesEnabled },
+            hasSubtitles = hasSubtitles,
+            subtitlesEnabled = subtitlesEnabled,
         )
     }
 
-    private fun startTicker(created: ExoPlayer, kind: MediaKind, book: Book) {
+    private fun startTicker(created: Player, book: Book, kind: MediaKind) {
         ticker?.cancel()
         ticker = viewModelScope.launch {
             while (isActive) {
                 delay(TICK_MS)
-                if (player == null) break
-                publish(created, kind, book)
-                if (created.isPlaying) {
-                    maybeSave(created.currentPosition)
-                }
+                if (controller == null) break
+                publish(created, book, kind)
+                if (created.isPlaying) maybeSave(created.currentPosition)
             }
         }
     }
 
     fun togglePlay() {
-        val created = player ?: return
+        val created = controller ?: return
         if (created.isPlaying) created.pause() else created.play()
     }
 
     fun seekTo(positionMs: Long) {
-        val created = player ?: return
+        val created = controller ?: return
         val target = MediaPlayback.clampPosition(positionMs, durationMs)
         created.seekTo(target)
         savePosition(target)
     }
 
     fun seekBy(deltaMs: Long) {
-        val created = player ?: return
+        val created = controller ?: return
         seekTo(MediaPlayback.seekTarget(created.currentPosition, deltaMs, durationMs))
     }
 
     fun cycleSpeed() {
         speed = MediaPlayback.nextSpeed(speed)
-        player?.setPlaybackSpeed(speed)
+        controller?.setPlaybackSpeed(speed)
         val current = _state.value
         if (current is MediaUiState.Ready) {
             _state.value = current.copy(speed = speed)
         }
     }
 
-    /** 每隔几秒落一次库，避免频繁写磁盘，又不会因为进程被杀丢太多进度。 */
+    /** 字幕开关；关掉时把已显示的字幕清空，不等下一帧 cue 事件。 */
+    fun toggleSubtitles() {
+        subtitlesEnabled = !subtitlesEnabled
+        if (!subtitlesEnabled) subtitleText = null
+        controller?.let(::applySubtitleSelection)
+        val current = _state.value
+        if (current is MediaUiState.Ready) {
+            _state.value = current.copy(
+                subtitlesEnabled = subtitlesEnabled,
+                subtitle = subtitleText.takeIf { subtitlesEnabled },
+            )
+        }
+    }
+
+    /** 每隔几秒落一次库，避免频繁写盘，也不会因进程被杀丢太多进度。 */
     private fun maybeSave(positionMs: Long) {
         if (positionMs <= 0L) return
         val now = System.currentTimeMillis()
@@ -238,11 +331,10 @@ class MediaPlayerViewModel(
 
     /** 退出时立刻落库（不等 5 秒间隔）。 */
     fun flushProgress() {
-        val created = player ?: return
-        savePosition(created.currentPosition)
+        savePosition(controller?.currentPosition ?: return)
     }
 
-    /** 封面在导入时已抽好；这里只在缺失时补一次（老数据或导入时失败的书）。 */
+    /** 封面在导入时已抽好；这里只在缺失时补一次。 */
     private suspend fun ensureCover(book: Book, kind: MediaKind) {
         if (!book.coverPath.isNullOrBlank()) return
         val file = File(book.localPath)
@@ -251,10 +343,15 @@ class MediaPlayerViewModel(
         repository.setCover(book.id, path)
     }
 
+    private fun fail(reason: ReaderException.Reason) {
+        _state.value = MediaUiState.Failed(reason)
+    }
+
     override fun onCleared() {
         flushProgress()
         ticker?.cancel()
-        player?.release()
+        controller?.release()
+        controller = null
         player = null
     }
 
@@ -265,6 +362,19 @@ class MediaPlayerViewModel(
 
         /** 音频封面按方形，占位高度用。 */
         const val COVER_ASPECT = 1f
+
+        private val MIME_BY_EXTENSION = mapOf(
+            "srt" to "application/x-subrip",
+            "vtt" to "text/vtt",
+            "ass" to "text/x-ssa",
+            "ssa" to "text/x-ssa",
+        )
+
+        private fun mimeTypeOf(file: File): String =
+            MIME_BY_EXTENSION[file.extension.lowercase()] ?: "application/x-subrip"
+
+        private fun languageOf(file: File): String =
+            file.nameWithoutExtension.substringAfterLast('.', "").lowercase()
 
         fun factory(bookId: Long, container: AppContainer): ViewModelProvider.Factory =
             viewModelFactory {

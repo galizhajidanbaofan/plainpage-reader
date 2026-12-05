@@ -56,6 +56,10 @@ android {
     lint {
         abortOnError = true
         warningsAsErrors = false
+        // 画中画只在视频页「按返回」时显式进入，不用 auto-enter，也没有可用的
+        // source rect（视频铺满整屏）。这条检查对 targetSdk 31+ 一律提示，
+        // 我们已经在 MediaPlayerScreen 里用 setAspectRatio 指定比例并包了 runCatching。
+        disable += "PictureInPictureIssue"
     }
 
     testOptions {

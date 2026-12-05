@@ -77,6 +77,7 @@ class MediaPlayerScreenshotTest {
                         onSeekTo = {},
                         onSeekBy = {},
                         onCycleSpeed = {},
+                        onToggleSubtitles = {},
                     )
                 }
             }
@@ -119,6 +120,28 @@ class MediaPlayerScreenshotTest {
             ),
             cover = null,
             name = "19-media-audio-nocover",
+        )
+    }
+
+    @Test
+    fun videoPlayerWithSubtitles() {
+        render(
+            state = MediaUiState.Ready(
+                kind = MediaKind.VIDEO,
+                title = "河流纪事",
+                author = "第一集 · 上游",
+                coverPath = null,
+                durationMs = 1_824_000L,
+                positionMs = 742_000L,
+                isPlaying = true,
+                speed = 1.0f,
+                aspect = 16f / 9f,
+                subtitle = "洪水来的时候，他正蹲在河滩上捡石头。",
+                hasSubtitles = true,
+                subtitlesEnabled = true,
+            ),
+            cover = null,
+            name = "21-media-video-subtitle",
         )
     }
 

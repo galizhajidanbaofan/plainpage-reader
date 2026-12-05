@@ -677,6 +677,45 @@ rm -rf app/build/test-results
 ### 本轮未验证
 
 - **没有在真机/模拟器上真的播过任何音频或视频**（ExoPlayer 的行为、后台播放、耳机键、视频画面缩放都只在代码与离屏截图上验证过）。
-- 字幕（SRT/VTT/ASS）、画中画、锁屏控制（`MediaSession`）尚未接入——依赖已经在了，节点 B 做。
+- 字幕（SRT/VTT/ASS）、画中画、锁屏控制（`MediaSession`）当时尚未接入——已在第十五轮补齐。
 - 大文件（>1 GB 视频）拖动时的响应未测。
 
+---
+
+## 第十五轮实测（媒体条目 B：外挂字幕 / 后台播放 / 画中画，2026-12-05）
+
+### 命令
+
+```bash
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+- **279 个单元测试全通过**（38 个测试类），比节点 A 的 271 增加 8 个：`SubtitleSidecarTest` 7 例 + `MediaPlayerScreenshotTest` 多一张字幕截图。
+- `lintDebug`：**0 errors / 4 warnings**（`GradleDependency`×3、`ObsoleteSdkInt`×1，均为已知取舍）。
+- debug APK **21,694,979 字节（20.69 MiB）**，比节点 A 的 21,674,646 字节只多 20,333 字节（没有新依赖）。
+- 合并后权限：`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`、`WAKE_LOCK`；**仍然没有 `INTERNET`，也没有任何存储权限**。
+
+### 本轮改动
+
+- `domain/engine/media/SubtitleSidecar.kt`：同目录同名字幕（`.srt` / `.vtt` / `.ass` / `.ssa`），支持 `名字.zh-CN.srt` 语言标签；只认语言标签形状，`名字.spoiler.srt` 不会误挂。
+- `playback/MediaPlaybackService.kt`：`MediaSessionService` 持有自己的 `ExoPlayer`（语音用途、音频焦点、耳机拔出暂停），后台/锁屏可播。
+- `MediaPlayerViewModel` 改为 `MediaController` 连服务；`MediaItem` 外挂 `SubtitleConfiguration`；`onCues` 取字幕文字、`onTracksChanged` 判断有没有字幕轨；`toggleSubtitles()` 改 `trackSelectionParameters`。
+- `MediaPlayerScreen`：视频画面内叠一行字幕；有字幕轨才显示「字幕 · 开 / 关」；返回键进画中画；进入媒体页时按需请求通知权限。
+- `AndroidManifest.xml`：加前台服务与通知权限、`configChanges`、`supportsPictureInPicture`、注册服务（`exported="false"`）。
+
+### 坑表
+
+1. **`enterPictureInPicture` 不是 Context 的方法**：`Context.enterPictureInPicture` 不存在，只能 `(context as Activity).enterPictureInPictureMode(params)`；直接写会报 `Cannot infer type for type parameter 'R'`（`runCatching` 的泛型推不出来）。
+2. **`SubtitleConfiguration` 是 `MediaItem` 的嵌套类**：写 `import androidx.media3.common.SubtitleConfiguration` 会 `Unresolved reference`，要用 `MediaItem.SubtitleConfiguration`。
+3. **语言标签正则要把下划线算进去**：`movie.zh_CN.ass` 的标签是 `zh_CN`，只允许 `-` 的正则会把它判成非语言后缀，字幕一条都挂不上；先允许 `[_-]`，再统一 normalize 成小写 `-`。
+4. **`tools:ignore` 要放在 lint 报的那个元素上**：`PictureInPictureIssue` 报在 `<application>`（`AndroidManifest.xml:30`），加在 `<activity>` 上无效；最后选择在 `app/build.gradle.kts` 的 `lint { disable += "PictureInPictureIssue" }` 里关掉并写明理由。
+5. **`SDK_INT >= 26` 的判断在 minSdk=26 下是恒真**：lint 的 `ObsoleteSdkInt` 会挑出来，直接删掉判断（`canEnterPictureInPicture` 里只剩 `context is Activity` 与 `hasSystemFeature`）。
+
+### 本轮未验证
+
+- 仍然**没有在真机上播过任何东西**：外挂字幕是否真的出现在画面上、后台播放与锁屏控制、画中画进出动画、通知权限拒绝后的表现，全部待设备验证。
+- ASS 的定位/特效不还原（用 Media3 基础解析，行内 `{\pos}` 之类被忽略）。
+- 1 GB 级别视频拖动、长时间后台播放的功耗未测。

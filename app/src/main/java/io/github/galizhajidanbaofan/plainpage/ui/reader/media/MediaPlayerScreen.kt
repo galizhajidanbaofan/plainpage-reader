@@ -1,5 +1,11 @@
 package io.github.galizhajidanbaofan.plainpage.ui.reader.media
 
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,13 +38,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.common.Player
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import io.github.galizhajidanbaofan.plainpage.R
@@ -71,6 +78,17 @@ fun MediaPlayerScreen(
         factory = MediaPlayerViewModel.factory(bookId, container),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // 后台播放的媒体通知在 Android 13+ 需要运行时授权；不给也能播，只是没有通知。
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val context = LocalContext.current
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val coverPath = (state as? MediaUiState.Ready)?.coverPath
     val cover by produceState<ImageBitmap?>(initialValue = null, coverPath) {
         value = coverPath?.let { path ->
@@ -87,6 +105,7 @@ fun MediaPlayerScreen(
         onSeekTo = viewModel::seekTo,
         onSeekBy = viewModel::seekBy,
         onCycleSpeed = viewModel::cycleSpeed,
+        onToggleSubtitles = viewModel::toggleSubtitles,
         modifier = modifier,
     )
 }
@@ -98,13 +117,14 @@ fun MediaPlayerScreen(
 @Composable
 fun MediaPlayerContent(
     state: MediaUiState,
-    player: ExoPlayer?,
+    player: Player?,
     cover: ImageBitmap?,
     onBack: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
+    onToggleSubtitles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalThemeTokens.current
@@ -123,9 +143,9 @@ fun MediaPlayerContent(
                 is MediaUiState.Failed -> CenteredMessage(state.reason.message())
                 is MediaUiState.Ready -> {
                     if (state.kind == MediaKind.VIDEO) {
-                        VideoBody(state, player, onTogglePlay, onSeekTo, onSeekBy)
+                        VideoBody(state, player, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles)
                     } else {
-                        AudioBody(state, cover, onTogglePlay, onSeekTo, onSeekBy)
+                        AudioBody(state, cover, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles)
                     }
                 }
             }
@@ -199,6 +219,7 @@ private fun AudioBody(
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
+    onToggleSubtitles: () -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -257,6 +278,7 @@ private fun AudioBody(
             onSeekTo = onSeekTo,
             onSeekBy = onSeekBy,
         )
+        SubtitleToggle(state, onToggleSubtitles)
     }
 }
 
@@ -264,12 +286,25 @@ private fun AudioBody(
 @Composable
 private fun VideoBody(
     state: MediaUiState.Ready,
-    player: ExoPlayer?,
+    player: Player?,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
+    onToggleSubtitles: () -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    val context = LocalContext.current
+
+    // 视频页按返回键先进画中画（有画面时才有意义），再按一次才退出。
+    BackHandler(enabled = canEnterPictureInPicture(context)) {
+        val activity = context as Activity
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(state.aspect.toInt().coerceAtLeast(1), 1))
+            .build()
+        runCatching { activity.enterPictureInPictureMode(params) }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -285,6 +320,19 @@ private fun VideoBody(
                     surfaceType = SURFACE_TYPE_SURFACE_VIEW,
                 )
             }
+            if (!state.subtitle.isNullOrBlank()) {
+                Text(
+                    text = state.subtitle,
+                    style = styles.meta,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
         Column(
             modifier = Modifier
@@ -297,11 +345,39 @@ private fun VideoBody(
                 onSeekTo = onSeekTo,
                 onSeekBy = onSeekBy,
             )
+            SubtitleToggle(state, onToggleSubtitles)
         }
         Spacer(modifier = Modifier.weight(1f))
         Box(modifier = Modifier.height(2.dp).fillMaxWidth().background(tokens.divider))
     }
 }
+
+/** 有字幕轨时才出现的一行开关；关掉后 Media3 直接禁用文本轨。 */
+@Composable
+private fun SubtitleToggle(
+    state: MediaUiState.Ready,
+    onToggleSubtitles: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    if (!state.hasSubtitles) return
+    Text(
+        text = if (state.subtitlesEnabled) {
+            stringResource(R.string.media_subtitles_on)
+        } else {
+            stringResource(R.string.media_subtitles_off)
+        },
+        style = styles.meta,
+        color = tokens.textSecondary,
+        modifier = Modifier
+            .padding(top = 18.dp)
+            .pointerInput(Unit) { detectTapGestures { onToggleSubtitles() } },
+    )
+}
+
+private fun canEnterPictureInPicture(context: android.content.Context): Boolean =
+    context is Activity &&
+        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
 @Composable
 private fun MediaControls(

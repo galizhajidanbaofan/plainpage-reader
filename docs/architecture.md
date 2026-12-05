@@ -194,15 +194,19 @@ PDF 和 TXT/EPUB 没有共同的可读结构：它没有「字符偏移」，只
 
 | 层 | 文件 | 职责 |
 |---|---|---|
-| 播放 | `ui/reader/media/MediaPlayerViewModel.kt` | 建 `ExoPlayer`（`setHandleAudioBecomingNoisy(true)`，耳机拔出暂停）、挂 listener 更新状态、500ms ticker 刷新进度、每 5s 落库、`onCleared` 里 flush 并 release |
+| 播放 | `ui/reader/media/MediaPlayerViewModel.kt` | 持 `MediaController`（连 `MediaPlaybackService` 的 `MediaSession`），挂 listener 更新状态与字幕 cue、500ms ticker 刷新进度、每 5s 落库、`onCleared` 里 flush 并 `release()` controller |
 | 纯算术 | `domain/engine/media/MediaPlayback.kt` | `formatClock`（`m:ss` / `h:mm:ss`）、`clampPosition`、`fraction`、`seekTarget`、`nextSpeed`（0.75→1→1.25→1.5→2→0.75）、`speedLabel` |
+| 会话 | `playback/MediaPlaybackService.kt` | `MediaSessionService` + 自己的 `ExoPlayer`（语音用途 `AudioAttributes`、处理音频焦点与耳机拔出）；切后台/锁屏仍可播，系统通知与锁屏通过会话控制 |
+| 字幕 | `domain/engine/media/SubtitleSidecar.kt` | 同目录同名（或 `名字.语言标签`）的 `.srt` / `.vtt` / `.ass` / `.ssa`，识别语言标签并排序；只认语言标签形状，`名字.spoiler.srt` 这种不会被误挂 |
 | 元数据 | `data/media/MediaMetadataReader.kt` | `MediaMetadataRetriever` 取标题/艺人/时长，视频取第一帧、音频取内嵌图当封面；损坏容器一律静默返回 null |
 | 界面 | `ui/reader/media/MediaPlayerScreen.kt` | 音频：封面 + 时间 + 2dp 进度线 + 「−15 秒 / 播放暂停 / +15 秒」；视频：`PlayerSurface` 放进 16:9 黑框，同一套控制条 |
 
 - **进度字段**：`ReadingLocation.Media(positionMs, durationMs)`，编码成 `media|position|duration`；解码时把 `positionMs` 夹到 `durationMs` 以内，负数与坏输入一律判无效。
 - **书架进度条**：媒体没有「字符数」，比例由 `positionMs / durationMs` 现算；总时长未知（`durationMs <= 0`）时留白，不画一条会骗人的线。
 - **为什么要 `ACCESS_NETWORK_STATE` 移除**：Media3 自带的 manifest 里有网络状态权限，我们完全离线播放，用 `tools:node="remove"` 显式删掉；合并后只剩 `WAKE_LOCK`（后台播放需要）。
-- **视频不嵌字幕层**：字幕节点 B 再做；本轮只保证能起播、能拖动、能记住位置。
+- **字幕怎么进来**：`MediaItem` 用 `SubtitleConfiguration` 外挂字幕文件（Media3 自带的 SubRip / WebVTT / SSA 解析器），`onCues` 只取当下第一条 cue 的文字叠在画面底部；`onTracksChanged` 里看有没有 `C.TRACK_TYPE_TEXT` 轨来决定要不要显示「字幕 · 开 / 关」。SRT/WebVTT 支持完整；ASS 走 Media3 的基础解析，定位/特效不还原（要还原得引 libass + 原生库，与「不加包体」冲突，暂不做）。
+- **画中画**：视频页按返回先 `enterPictureInPictureMode`（只给宽高比，不给 source rect——画面铺满整屏，没有更小的矩形可给），只有 `FEATURE_PICTURE_IN_PICTURE` 且当前是 Activity 时才尝试；lint 的 `PictureInPictureIssue` 因此显式关掉（我们在 `MediaPlayerScreen` 里自己设了宽高比并包了 `runCatching`）。
+- **服务导出**：`MediaPlaybackService` 设 `android:exported="false"`——控制只来自应用内 `MediaController` 与系统媒体控制，不暴露给第三方应用；需要外部控制（如车机）时再评估导出与权限。
 
 ## 为什么不引这些依赖
 

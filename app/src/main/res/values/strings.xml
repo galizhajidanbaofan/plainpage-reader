@@ -78,4 +78,7 @@
     <string name="media_time_of">%1$s / %2$s</string>
     <string name="media_kicker_audio">有声书</string>
     <string name="media_kicker_video">视频</string>
+
+    <string name="media_subtitles_on">字幕 · 开</string>
+    <string name="media_subtitles_off">字幕 · 关</string>
 </resources>
