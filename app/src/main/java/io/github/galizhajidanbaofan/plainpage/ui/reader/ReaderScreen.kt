@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingFonts
 import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
 import io.github.galizhajidanbaofan.plainpage.ui.ReadingMode
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import kotlin.math.abs
@@ -134,7 +135,7 @@ internal fun ReaderContent(
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
 
-    Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
+    Surface(color = tokens.page, modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ReaderTopBar(
                 title = ready?.title.orEmpty(),
@@ -188,7 +189,7 @@ internal fun ReaderContent(
         ModalBottomSheet(
             onDismissRequest = { tocOpen = false },
             sheetState = sheetState,
-            containerColor = tokens.paper,
+            containerColor = tokens.card,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -276,60 +277,24 @@ internal fun ReaderTopBar(
     onBack: () -> Unit,
     onOpenToc: () -> Unit,
 ) {
-    val tokens = LocalThemeTokens.current
-    val styles = LocalTextStyles.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onBack, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(
-                text = stringResource(R.string.action_back),
-                style = styles.meta,
-                color = tokens.textSecondary,
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (title.isNotEmpty()) {
-                Text(
-                    text = title,
-                    style = styles.screenTitle,
-                    color = tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (chapter.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = chapter,
-                    style = styles.kicker,
-                    color = tokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (canOpenToc) {
-            TextButton(
-                onClick = onOpenToc,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            ) {
+    IosNavBar(
+        title = title,
+        subtitle = chapter.ifEmpty { null },
+        onBack = onBack,
+        backLabel = stringResource(R.string.action_back),
+        trailing = {
+            if (canOpenToc) {
                 Text(
                     text = stringResource(R.string.reader_toc),
-                    style = styles.screenTitle,
-                    color = tokens.accent,
+                    style = LocalTextStyles.current.navTitle,
+                    color = LocalThemeTokens.current.accent,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenToc)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
-        } else {
-            Spacer(modifier = Modifier.width(46.dp))
-        }
-    }
+        },
+    )
 }
 
 /**

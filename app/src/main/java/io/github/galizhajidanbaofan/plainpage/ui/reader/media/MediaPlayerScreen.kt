@@ -66,7 +66,8 @@ import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaPlayback
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.SleepTimer
 import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
-import io.github.galizhajidanbaofan.plainpage.ui.shelf.label
+import io.github.galizhajidanbaofan.plainpage.ui.format.label
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 
@@ -268,55 +269,32 @@ private fun MediaHeader(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    val title = (state as? MediaUiState.Ready)?.title ?: stringResource(R.string.app_name)
-    val author = (state as? MediaUiState.Ready)?.author
-    val speed = (state as? MediaUiState.Ready)?.speed ?: 1.0f
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.action_back),
-            style = styles.meta,
-            color = tokens.accent,
-            modifier = Modifier
-                .widthIn(max = 96.dp)
-                .pointerInput(Unit) { detectTapGestures { onBack() } },
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = title,
-                style = styles.bookTitle,
-                color = tokens.textPrimary,
-                maxLines = 1,
-            )
-            Text(
-                text = author ?: (if ((state as? MediaUiState.Ready)?.kind == MediaKind.VIDEO) {
-                    stringResource(R.string.media_kicker_video)
-                } else {
-                    stringResource(R.string.media_kicker_audio)
-                }),
-                style = styles.kicker,
-                color = tokens.textSecondary,
-                maxLines = 1,
-            )
-        }
-        Text(
-            text = MediaPlayback.speedLabel(speed),
-            style = styles.meta,
-            color = tokens.accent,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .widthIn(min = 56.dp)
-                .pointerInput(Unit) { detectTapGestures { onCycleSpeed() } },
-        )
+    val ready = state as? MediaUiState.Ready
+    val title = ready?.title ?: stringResource(R.string.app_name)
+    val subtitle = ready?.author ?: when (ready?.kind) {
+        MediaKind.VIDEO -> stringResource(R.string.media_kicker_video)
+        MediaKind.AUDIO -> stringResource(R.string.media_kicker_audio)
+        null -> null
     }
+
+    IosNavBar(
+        title = title,
+        subtitle = subtitle,
+        onBack = onBack,
+        backLabel = stringResource(R.string.action_back),
+        trailing = {
+            Text(
+                text = MediaPlayback.speedLabel(ready?.speed ?: 1.0f),
+                style = styles.navTitle,
+                color = tokens.accent,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .widthIn(min = 56.dp)
+                    .clickable(onClick = onCycleSpeed)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        },
+    )
 }
 
 @Composable

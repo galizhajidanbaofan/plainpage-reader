@@ -17,13 +17,14 @@
 
 ## 状态（务必先读）
 
-**当前：构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画；有声书还能读章节（MP4 `chpl` / MP3 `ID3 CHAP`）做目录跳章、有睡眠定时（15/30/45/60 分，到点暂停），导入时把内嵌的标题与作者回写到书架。** 下表是诚实进度。
+**当前：界面在 2026-12-06 改成 iOS 风格（大标题 + 分组列表 + 分段控件 + 底部标签栏，见 [docs/design-system.md](docs/design-system.md)），构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画；有声书还能读章节（MP4 `chpl` / MP3 `ID3 CHAP`）做目录跳章、有睡眠定时（15/30/45/60 分，到点暂停），导入时把内嵌的标题与作者回写到书架。** 下表是诚实进度。
 
 | 能力 | 代码 | 构建 | 真机验收 |
 |---|---|---|---|
 | 仓库骨架 / 许可证 / 文档 | ✅ | — | — |
 | 构建体系（Gradle 9.8.2 / AGP 9.4.1 / Kotlin 2.3.20 / compileSdk 37） | ✅ | ✅ 通过 | — |
 | 外观注入骨架（AppearanceRepository / ThemeTokens） | ✅ | ✅ 通过 | 未验证 |
+| iOS 风格外壳（大标题 / 分组列表 / 分段控件 / 标签栏） | ✅ | ✅ 通过 | 未验证 |
 | Room 数据层（book 表、书架/最近两个 Flow、进度字段） | ✅ | ✅ 通过 | 未验证 |
 | SAF 导入（复制到私有目录、300 MB 上限、流式写入、来源记录） | ✅ | ✅ 通过 | 未验证 |
 | 书架列表 / 网格切换 + 删除 | ✅ | ✅ 通过 | 未验证 |
@@ -57,7 +58,7 @@
 | 媒体元数据回写书架（内嵌标题 / 作者，导入时补空字段） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
 | 性能目标（冷启动 <2s、大文件不 ANR） | 未开始 | — | **未测量** |
 
-已实测（2026-12-06）：`assembleDebug` 产出 **20.71 MiB / 21,713,659 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**296 个单元测试全通过（40 个测试类）**（含 20 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、竖屏视频的旋转宽高比与画中画宽高比夹紧）；`lintDebug` **0 errors / 4 warnings**（3 条依赖版本提示、1 条自适应图标目录误报，均为已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
+已实测（2026-12-06）：`assembleDebug` 产出 **20.76 MiB / 21,768,045 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**299 个单元测试全通过（41 个测试类）**（含 23 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、竖屏视频的旋转宽高比与画中画宽高比夹紧）；`lintDebug` **0 errors / 1 warning**（自适应图标目录的 `ObsoleteSdkInt` 误报，已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
 
 > **媒体依赖已就位（2026-12-04）**：为「媒体条目」（有声书 / 视频）引入了官方 Media3，实测解析出 10 个 `androidx.media3:*:1.11.1` 模块（Apache-2.0，见 THIRD-PARTY-NOTICES.md）。加上依赖但**还没写媒体功能代码**时，debug APK 从 18,174,461 字节涨到 **21,452,460 字节（20.46 MiB）**，即约 +3.1 MiB；release 走 R8 后增幅会小一些，但「包体已经在 20 MB 一档」这件事要先知道。Media3 会把 `ACCESS_NETWORK_STATE` 合并进来，已用 `tools:node="remove"` 显式移除，合并后只剩 `WAKE_LOCK`（后台播放需要）。
 
@@ -73,9 +74,13 @@
 
 本机跑不起 Android 模拟器（宿主虚拟化与图形都不满足，详见 [docs/preview-device.md](docs/preview-device.md)），所以用 Robolectric 的原生图形把 Compose 界面**真的画成 PNG**：`./gradlew :app:testDebugUnitTest --tests "*ScreenshotTest*"`，产物在 `app/build/screenshots/`，仓库里同步了一份。
 
-| 书架 · 列表（浅色） | 书架 · 网格（浅色） | 空书架 |
+| 应用外壳（大标题 + 标签栏） | 书架 · 列表 | 书架 · 网格 |
 |---|---|---|
-| ![](docs/screenshots/01-shelf-list-light.png) | ![](docs/screenshots/02-shelf-grid-light.png) | ![](docs/screenshots/05-shelf-empty.png) |
+| ![](docs/screenshots/24-ios-shell.png) | ![](docs/screenshots/01-shelf-list-light.png) | ![](docs/screenshots/02-shelf-grid-light.png) |
+
+| 最近阅读（浅色） | 最近阅读（深色） | 空书架 |
+|---|---|---|
+| ![](docs/screenshots/25-recent-light.png) | ![](docs/screenshots/26-recent-dark.png) | ![](docs/screenshots/05-shelf-empty.png) |
 
 | 书架 · 列表（深色） | 书架 · 网格（护眼） | 设置（浅色） | 设置（深色） |
 |---|---|---|---|
@@ -105,7 +110,7 @@
 |---|---|
 | ![](docs/screenshots/22-media-chapters.png) | ![](docs/screenshots/23-media-video-portrait.png) |
 
-媒体条目沿用同一套纸黑语言：没有圆形播放按钮、没有图标，只有时间、一条 2dp 进度线和三个文字按钮（−15 秒 / 播放暂停 / +15 秒）；右上角是倍速，点一下循环 0.75→1→1.25→1.5→2。视频把画面放进一块黑色舞台（占满控制条以上的全部空间），由播放器按视频真实宽高比做 letterbox：容器元数据里的尺寸不可靠（手机竖拍常写成 `1920×1080 + rotation=90`），自己按元数据开框容易把竖屏画面缩成中间一条。
+媒体页也是 iOS 导航栏 + 分组风格：没有圆形播放按钮、没有图标，只有时间、一条 3dp 进度线和三个文字按钮（−15 秒 / 播放暂停 / +15 秒）；导航栏右侧是倍速，点一下循环 0.75→1→1.25→1.5→2。视频把画面放进一块黑色舞台（占满控制条以上的全部空间），由播放器按视频真实宽高比做 letterbox：容器元数据里的尺寸不可靠（手机竖拍常写成 `1920×1080 + rotation=90`），自己按元数据开框容易把竖屏画面缩成中间一条。
 
 章节面板在「目录」按钮里，章节来自文件内嵌信息（`.m4b/.m4a/.mp4` 的 Nero `chpl`、`.mp3` 的 ID3 `CHAP`）；只有 ≥2 章且首章从 0 开始才显示，否则按钮不出现。睡眠定时在控制条下面点「定时 · 关」，循环 15→30→45→60→关，开着时显示剩余时间，到点自动暂停。
 

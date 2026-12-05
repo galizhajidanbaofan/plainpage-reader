@@ -44,7 +44,8 @@ di/                      AppContainer：手写组合根（不引 Hilt/Koin）
 ## 可切换 UI 的注入点
 
 - `AppearanceState`（`ui/Appearance.kt`）= 主题 + 书架布局 + 翻页方式，一个快照。
-- `ThemeTokens`（`ui/theme/ThemeTokens.kt`）= 纯数据配色（paper / surface / textPrimary / accent / divider），三种主题各一套；`PlainPageTheme` 把它映射成 `ColorScheme`，于是按钮、导航栏等 Material3 组件自动跟随主题。
+- `ThemeTokens`（`ui/theme/ThemeTokens.kt`）= 纯数据配色（`paper` / `card` / `surface` / `fill` / `textPrimary` / `textSecondary` / `accent` / `divider` / `coverWash` / `onAccent`），三种主题各一套；`page` 是 `card` 的别名，供阅读页取「纸面」色。`PlainPageTheme` 把它映射成 `ColorScheme`，Material3 组件（弹窗、下拉菜单、sheet）自动跟随主题。
+- `ui/components/IosComponents.kt` + `IosIcons.kt` = iOS 语法的最小实现：`IosLargeTitleHeader`、`IosNavBar`、`IosListCard`、`IosRow`、`IosSegmentedControl`、`IosProgressLine`、`IosTabBar`。三个标签图标是自绘 `ImageVector`，不引 `material-icons-extended`（省几 MB 包体）。
 - `LocalAppearance` / `LocalThemeTokens` = 组合局部变量，界面读取它们而不是读全局单例。
 - 书架列表/网格：`ShelfScreen` 内部只按 `ShelfLayout` 选渲染结构，数据与回调完全相同。
 - **业务层不认识主题**：`domain`、`data`、`ViewModel` 里没有主题/布局判断，只传数据。

@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,6 +61,9 @@ import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryViewModel
 import io.github.galizhajidanbaofan.plainpage.ui.reader.ReaderScreen
 import io.github.galizhajidanbaofan.plainpage.ui.reader.media.MediaPlayerScreen
 import io.github.galizhajidanbaofan.plainpage.ui.reader.pdf.PdfReaderScreen
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosTab
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar
 import io.github.galizhajidanbaofan.plainpage.ui.recent.RecentScreen
 import io.github.galizhajidanbaofan.plainpage.ui.settings.SettingsScreen
 import io.github.galizhajidanbaofan.plainpage.ui.shelf.ShelfScreen
@@ -68,10 +72,14 @@ import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ThemeTokensCatalog
 
-private enum class Destination(val route: String, @StringRes val labelRes: Int) {
-    SHELF("shelf", R.string.nav_shelf),
-    RECENT("recent", R.string.nav_recent),
-    SETTINGS("settings", R.string.nav_settings),
+private enum class Destination(
+    val route: String,
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+) {
+    SHELF("shelf", R.string.nav_shelf, IosIcons.Books),
+    RECENT("recent", R.string.nav_recent, IosIcons.Clock),
+    SETTINGS("settings", R.string.nav_settings, IosIcons.Sliders),
 }
 
 private const val ROUTE_READER = "reader"
@@ -159,55 +167,27 @@ private fun importRejectionText(reason: ImportRejection): String = when (reason)
 }
 
 /**
- * 底部导航做成一行字，而不是 Material 的图标条：
- * 只有三个去处、且都是文字语义（书架/最近/设置），加图标只会多一层噪音。
- * 选中态用强调色 + 一条 2dp 的墨线，和书架里的进度线是同一个语汇。
+ * 底部导航用 iOS 标签栏的语汇：图标 + 小字，选中态只换强调色。
+ * 三个去处的语义足够清楚，不需要额外的墨线或抬升块。
  */
 @Composable
 private fun PlainPageBottomBar(navController: NavHostController, currentRoute: String?) {
-    val tokens = LocalThemeTokens.current
-    val styles = LocalTextStyles.current
-    Surface(color = tokens.paper) {
-        Column {
-            HorizontalDivider(color = tokens.divider, thickness = 1.dp)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Destination.entries.forEach { destination ->
-                    val selected = currentRoute == destination.route
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable(enabled = !selected) {
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(destination.labelRes),
-                            style = styles.screenTitle,
-                            color = if (selected) tokens.accent else tokens.textSecondary,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(16.dp)
-                                .height(2.dp)
-                                .background(if (selected) tokens.accent else Color.Transparent),
-                        )
-                    }
+    val tabs = Destination.entries.map { IosTab(label = stringResource(it.labelRes), icon = it.icon) }
+    val selectedIndex = Destination.entries.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    IosTabBar(
+        tabs = tabs,
+        selectedIndex = selectedIndex,
+        onSelect = { index ->
+            val destination = Destination.entries[index]
+            if (destination.route != currentRoute) {
+                navController.navigate(destination.route) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -246,11 +226,15 @@ private fun PlainPageNavHost(
                 onImport = libraryViewModel::import,
                 onOpen = onOpenBook,
                 onDelete = libraryViewModel::delete,
+                onLayoutChange = { layout ->
+                    onAppearanceChange(appearance.copy(shelfLayout = layout))
+                },
             )
         }
         composable(Destination.RECENT.route) {
             RecentScreen(
                 books = recent,
+                loadCover = { book -> container.coverStore.load(book.coverPath) },
                 onOpen = onOpenBook,
                 onDelete = libraryViewModel::delete,
             )

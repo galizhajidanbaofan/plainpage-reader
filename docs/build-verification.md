@@ -804,3 +804,45 @@ rm -rf app/build/test-results
 
 - 仍然**没有真机**：竖屏视频是否真的居中显示、旋转是否正确、画中画在竖屏下的宽高比，都需要设备确认。
 - 若真机上「完全黑屏只有声音」，那不是版式问题而是解码不支持（常见于 10-bit HEVC / HDR 竖拍），需要具体文件与编码信息再处理。
+
+## 第十八轮实测（iOS 风格界面改版，2026-12-06）
+
+**三批一起交付**：① 设计系统 + 应用外壳（标签栏）+ 书架/最近/设置三屏；② 阅读页 / PDF / 媒体页的导航栏；③ 去掉界面上的解说性小字、补离屏截图、同步文档。
+
+### 命令
+
+```bash
+cd plainpage-reader
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **299 个 / 41 个类 / 0 失败**（新增 `RecentScreenshotTest` 2 例、`ShelfScreenshotTest.appShell` 1 例；截图总数 23 张） |
+| lint | **0 errors / 1 warning**（`ObsoleteSdkInt`，自适应图标目录误报，见坑 3） |
+| APK | **21,768,045 字节（20.76 MiB）** |
+| 权限 | 未变（`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`、`WAKE_LOCK`），**无 `INTERNET`、无存储权限** |
+
+### 改了什么
+
+- `ui/theme/ThemeTokens.kt`：语义扩成 `paper` / `card` / `surface` / `fill` / `textPrimary` / `textSecondary` / `accent` / `divider` / `coverWash` / `onAccent`，`page` 为 `card` 别名；三套主题按 iOS grouped 语法重定（浅色 `#F2F2F7` 底 + 白卡、深色纯黑底 + `#1C1C1E` 卡、护眼暖纸）。
+- `ui/theme/PlainPageTextStyles.kt`：新增 iOS 字阶 `largeTitle(34/41)`、`navTitle(17 SemiBold)`、`rowTitle(17)`、`rowValue(17)`、`rowSubtitle(13/18)`、`sectionHeader(13)`、`caption(12)`。
+- 新增 `ui/components/IosIcons.kt`（自绘 `ImageVector`：Books / Clock / Sliders / Plus / ChevronRight / Checkmark）与 `ui/components/IosComponents.kt`（大标题头、导航栏、分组卡、行、分段控件、进度线、标签栏、按钮）。
+- `ui/shelf/ShelfScreen.kt`、`ui/recent/RecentScreen.kt`、`ui/settings/SettingsScreen.kt`、`ui/reader/ReaderScreen.kt`、`ui/reader/pdf/PdfReaderScreen.kt`、`ui/reader/media/MediaPlayerScreen.kt`、`ui/PlainPageApp.kt`：全部改用新外壳；书架布局切换改成 `onLayoutChange` 回调写回偏好（之前是本地 state + 菜单，切页会丢）。
+- 去掉界面上的解说文字：书架标题下的「离线书架 · 4 本」→「4 本」；删掉列表底部「离线 · 不联网 · 不收集」、设置页楷体说明段、「偏好 · 只存本机」、设置页底部离线说明、关于卡片下方的重复说明；最近页行尾「删除」文字按钮改成 `•••` 溢出菜单。
+
+### 坑表
+
+1. **`IosListCard` 最开始写成了 `@Composable (...)` 里的 `content: ColumnScope.() -> Unit`**，按列作用域传参编译器不接受，做法改成 `content: @Composable ColumnScope.() -> Unit` 并在内部 `Column(content = content)`。
+2. **`IosSegmentedControl` 的 `options` 传了 `List<String>`，但界面里传的是资源 id 列表**：把签名改成 `options: List<String>` + `selectedIndex: Int`，调用方先 `stringResource` 解析成字符串列表，避免在组件里依赖 `Context`。
+3. **自适应图标目录的 `ObsoleteSdkInt` 不能靠改目录名消掉**：把 `mipmap-anydpi-v26` 改成 `mipmap-anydpi` 会让 AAPT 直接找不到 `mipmap/ic_launcher`（`resource mipmap/ic_launcher not found`），`minSdk 26` 下保留 `-v26` 才是对的，lint 这条是误报，已在 `app/build.gradle.kts` 的 `lint { }` 里说明。
+4. **`ModifierParameter` 检查关心的是参数顺序**：`modifier` 必须排在该组「可选参数」的第一位，改成 `RecentScreen(books, modifier = Modifier, ...)` 与 `ShelfScreen(..., modifier: Modifier = Modifier, loadCover, ...)` 才过。
+5. **截图测试里 `Column` 需要 `Modifier.fillMaxSize()` 才能让 `weight(1f)` 生效**，否则标签栏会被压到内容高度、截图看起来像悬浮在半空。
+
+### 本轮未验证
+
+- 仍然没有真机：iOS 外壳在真机上的字体渲染、标签栏与手势导航条的间距、深色模式下 `#000000` 底的观感，都需要设备确认。
+- 大标题「随内容滚动」目前是不滚动（固定），与 iOS 的 collapsing large title 不完全一致，属已知简化。

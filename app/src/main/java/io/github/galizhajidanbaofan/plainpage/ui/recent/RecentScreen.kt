@@ -1,6 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.ui.recent
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,119 +11,196 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosLargeTitleHeader
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosProgressLine
 import io.github.galizhajidanbaofan.plainpage.ui.format.DisplayFormats
-import io.github.galizhajidanbaofan.plainpage.ui.shelf.label
+import io.github.galizhajidanbaofan.plainpage.ui.format.label
+import io.github.galizhajidanbaofan.plainpage.ui.shelf.BookCover
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 
 /**
- * 最近阅读：只列打开过的书，顺序由仓库保证（最近打开时间倒序）。
+ * 最近阅读。按最近打开时间倒序，点一行就接着上次的位置读。
  *
- * 和书架同一套纸墨语言：没有卡片、没有按钮，时间退到灰色小字，
- * 只把"读到哪儿"用强调色的数字留在视线里 —— 因为来这一页的人只想接着读。
+ * 布局沿用 iOS 的分组列表：一张圆角白卡装所有行，行间发丝线从文字起点内缩。
  */
 @Composable
 fun RecentScreen(
     books: List<Book>,
+    modifier: Modifier = Modifier,
+    loadCover: suspend (Book) -> android.graphics.Bitmap? = { null },
     onOpen: (Book) -> Unit,
     onDelete: (Book) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.recent_kicker, books.size),
-                    style = styles.kicker,
-                    color = tokens.textSecondary,
-                )
-            }
-            HorizontalDivider(color = tokens.divider, thickness = 1.dp)
+            IosLargeTitleHeader(
+                title = stringResource(R.string.nav_recent),
+                subtitle = if (books.isEmpty()) {
+                    null
+                } else {
+                    stringResource(R.string.recent_kicker, books.size)
+                },
+            )
+            Spacer(modifier = Modifier.height(14.dp))
             if (books.isEmpty()) {
                 EmptyRecent(modifier = Modifier.fillMaxSize())
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 28.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 ) {
-                    itemsIndexed(books, key = { _, book -> book.id }) { index, book ->
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = { onOpen(book) },
-                                        onLongClick = { onDelete(book) },
-                                    )
-                                    .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 16.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = book.title,
-                                        style = styles.bookTitle,
-                                        color = tokens.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row {
-                                        Text(
-                                            text = DisplayFormats.lastRead(
-                                                System.currentTimeMillis(),
-                                                book.lastOpenedAt,
-                                            ),
-                                            style = styles.meta,
-                                            color = tokens.textSecondary,
-                                        )
-                                        DisplayFormats.progressSummary(book.readingLocation)?.let { summary ->
-                                            Text(
-                                                text = " · $summary",
-                                                style = styles.progress,
-                                                color = tokens.accent,
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(0.dp))
-                                Text(
-                                    text = book.format.label,
-                                    style = styles.kicker,
-                                    color = tokens.textSecondary,
-                                    modifier = Modifier.padding(start = 12.dp, top = 3.dp),
-                                )
-                            }
-                            if (index != books.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 22.dp, end = 22.dp),
-                                    color = tokens.divider,
-                                    thickness = 1.dp,
-                                )
-                            }
+                    items(books, key = { it.id }) { book ->
+                        val index = books.indexOf(book)
+                        val top = if (index == 0) 12.dp else 0.dp
+                        val bottom = if (index == books.lastIndex) 12.dp else 0.dp
+                        RecentRow(
+                            book = book,
+                            loadCover = loadCover,
+                            shape = RoundedCornerShape(
+                                topStart = top,
+                                topEnd = top,
+                                bottomStart = bottom,
+                                bottomEnd = bottom,
+                            ),
+                            showDivider = index != books.lastIndex,
+                            onOpen = { onOpen(book) },
+                            onDelete = { onDelete(book) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentRow(
+    book: Book,
+    loadCover: suspend (Book) -> android.graphics.Bitmap?,
+    shape: RoundedCornerShape,
+    showDivider: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    val fraction = DisplayFormats.barFraction(book.readingLocation)
+    val summary = DisplayFormats.progressSummary(book.readingLocation)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tokens.card),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BookCover(
+                book = book,
+                loadCover = loadCover,
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(5.dp)),
+                showFormatLabel = true,
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = book.title,
+                    style = styles.rowTitle,
+                    color = tokens.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(
+                        R.string.shelf_meta,
+                        book.format.label,
+                        DisplayFormats.bytes(book.byteSize),
+                        DisplayFormats.lastRead(book.lastOpenedAt),
+                    ),
+                    style = styles.rowSubtitle,
+                    color = tokens.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (fraction != null) {
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IosProgressLine(
+                            fraction = fraction,
+                            modifier = Modifier.weight(1f),
+                            height = 3,
+                        )
+                        if (summary != null) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = summary, style = styles.caption, color = tokens.textSecondary)
                         }
                     }
                 }
             }
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                Text(
+                    text = "•••",
+                    style = styles.rowSubtitle,
+                    color = tokens.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { menuOpen = true }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.action_delete), color = Color(0xFFFF3B30)) },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        },
+                    )
+                }
+            }
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                color = tokens.divider,
+                thickness = 1.dp,
+                modifier = Modifier.padding(start = 68.dp),
+            )
         }
     }
 }
@@ -132,17 +210,16 @@ private fun EmptyRecent(modifier: Modifier = Modifier) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
     Column(
-        modifier = modifier.padding(horizontal = 34.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.padding(horizontal = 32.dp),
         verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = stringResource(R.string.recent_empty_title),
             style = styles.emptyTitle,
             color = tokens.textPrimary,
-            textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.recent_empty_hint),
             style = styles.emptyHint,

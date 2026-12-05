@@ -11,22 +11,42 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * 一套排版尺度。中文界面的难点不在字号，而在字距、行高和层级对比：
- * UI 用系统黑体（信息密度高、笔画清楚），正文用衬线（长文更省眼），
- * 元信息统一小号 + 加字距，让"说明性文字"和"内容"一眼能分开。
+ * 一套排版尺度，按 iOS 的字阶做：
+ *
+ * - 大标题 34 / 粗，行高贴近字号（iOS 的 Large Title）；
+ * - 导航标题 17 / 半粗；
+ * - 列表行标题 17 / 常规，副标题 13 / 次要色；
+ * - 分组小标题 13 / 次要色。
+ *
+ * 中文观感靠字距和层级对比，而不是加粗：这套里只有大标题、导航标题、章节标题用粗度，
+ * 正文一律常规，避免整屏都在「喊」。
  *
  * 所有界面只从 [LocalTextStyles] 取样式，不写裸 sp。
  */
 data class PlainPageTextStyles(
-    /** 品牌字：简页。 */
+    /** iOS Large Title（34）。书架/最近/设置的大标题。 */
+    val largeTitle: TextStyle,
+    /** iOS 导航栏标题（17 半粗）。 */
+    val navTitle: TextStyle,
+    /** 列表行标题（17 常规）。 */
+    val rowTitle: TextStyle,
+    /** 列表行右侧的值（17 常规，次要色由调用方给）。 */
+    val rowValue: TextStyle,
+    /** 列表行副标题（13）。 */
+    val rowSubtitle: TextStyle,
+    /** 分组小标题（13，次要色）。 */
+    val sectionHeader: TextStyle,
+    /** 更小的注脚（12）。 */
+    val caption: TextStyle,
+    /** 品牌字：简页（等同大标题）。 */
     val brand: TextStyle,
-    /** 栏目标签。小、疏、淡，用于「离线书架」「第 1 章」这类定位信息。 */
+    /** 栏目标签。 */
     val kicker: TextStyle,
-    /** 页面标题（书架 / 最近 / 设置）。 */
+    /** 页面标题（底部导航等）。 */
     val screenTitle: TextStyle,
-    /** 列表里的书名。 */
+    /** 列表里的书名（17）。 */
     val bookTitle: TextStyle,
-    /** 网格里的书名，比列表小一号。 */
+    /** 网格里的书名（15）。 */
     val bookTitleCompact: TextStyle,
     val meta: TextStyle,
     /** 进度文字，强调色。 */
@@ -50,61 +70,47 @@ object PlainPageTextStylesCatalog {
     private val sans = FontFamily.SansSerif
     private val serif = FontFamily.Serif
 
-    /** 中文正文的避头尾与标点挤压交给系统排版器；关掉旧版字形放大保持字重一致。 */
+    /** 中文的避头尾与标点挤压交给系统排版器；关掉旧版字形放大保持字重一致。 */
     private val cjkPlatformStyle = PlatformTextStyle(includeFontPadding = false)
 
+    private fun sansStyle(
+        size: Int,
+        weight: FontWeight = FontWeight.Normal,
+        letterSpacing: Float = 0f,
+        lineHeight: Int = 0,
+    ): TextStyle = TextStyle(
+        fontFamily = sans,
+        fontWeight = weight,
+        fontSize = size.sp,
+        lineHeight = if (lineHeight > 0) lineHeight.sp else TextUnit.Unspecified,
+        letterSpacing = letterSpacing.sp,
+        platformStyle = cjkPlatformStyle,
+    )
+
+    private val largeTitle = sansStyle(34, FontWeight.Bold, letterSpacing = -0.4f, lineHeight = 41)
+    private val navTitle = sansStyle(17, FontWeight.SemiBold, letterSpacing = 0.1f, lineHeight = 22)
+    private val rowTitle = sansStyle(17, FontWeight.Normal, letterSpacing = 0.1f, lineHeight = 22)
+    private val rowValue = sansStyle(17, FontWeight.Normal, lineHeight = 22)
+    private val rowSubtitle = sansStyle(13, FontWeight.Normal, lineHeight = 18)
+    private val sectionHeader = sansStyle(13, FontWeight.Normal, letterSpacing = 0.3f)
+    private val caption = sansStyle(12, FontWeight.Normal, lineHeight = 16)
+
+    /** 中文正文的避头尾与标点挤压交给系统排版器；关掉旧版字形放大保持字重一致。 */
     val Default = PlainPageTextStyles(
-        brand = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 22.sp,
-            letterSpacing = 4.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        kicker = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            letterSpacing = 1.6.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        screenTitle = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 15.sp,
-            letterSpacing = 0.6.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        bookTitle = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 16.sp,
-            lineHeight = 23.sp,
-            letterSpacing = 0.2.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        bookTitleCompact = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            letterSpacing = 0.2.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        meta = TextStyle(
-            fontFamily = sans,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            letterSpacing = 0.25.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        progress = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            letterSpacing = 0.8.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
+        largeTitle = largeTitle,
+        navTitle = navTitle,
+        rowTitle = rowTitle,
+        rowValue = rowValue,
+        rowSubtitle = rowSubtitle,
+        sectionHeader = sectionHeader,
+        caption = caption,
+        brand = largeTitle.copy(letterSpacing = 2.sp),
+        kicker = sansStyle(12, FontWeight.Medium, letterSpacing = 0.8f),
+        screenTitle = navTitle,
+        bookTitle = rowTitle,
+        bookTitleCompact = sansStyle(15, FontWeight.Normal, letterSpacing = 0.1f, lineHeight = 20),
+        meta = rowSubtitle,
+        progress = sansStyle(12, FontWeight.Medium, letterSpacing = 0.2f),
         readingBody = TextStyle(
             fontFamily = serif,
             fontSize = 17.5.sp,
@@ -115,45 +121,11 @@ object PlainPageTextStylesCatalog {
             platformStyle = cjkPlatformStyle,
         ),
         readingIndent = 35.sp,
-        pageFooter = TextStyle(
-            fontFamily = sans,
-            fontSize = 12.sp,
-            letterSpacing = 1.1.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        tocTitle = TextStyle(
-            fontFamily = sans,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            letterSpacing = 1.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        tocChapter = TextStyle(
-            fontFamily = sans,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
-            letterSpacing = 0.2.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        tocPage = TextStyle(
-            fontFamily = sans,
-            fontSize = 11.sp,
-            letterSpacing = 0.6.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        emptyTitle = TextStyle(
-            fontFamily = serif,
-            fontSize = 20.sp,
-            lineHeight = 28.sp,
-            letterSpacing = 1.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
-        emptyHint = TextStyle(
-            fontFamily = sans,
-            fontSize = 13.sp,
-            lineHeight = 22.sp,
-            letterSpacing = 0.2.sp,
-            platformStyle = cjkPlatformStyle,
-        ),
+        pageFooter = sansStyle(12, letterSpacing = 0.6f),
+        tocTitle = sansStyle(17, FontWeight.SemiBold, letterSpacing = 0.2f, lineHeight = 22),
+        tocChapter = rowTitle,
+        tocPage = sansStyle(13),
+        emptyTitle = sansStyle(22, FontWeight.SemiBold, letterSpacing = 0.2f, lineHeight = 28),
+        emptyHint = sansStyle(15, FontWeight.Normal, lineHeight = 22),
     )
 }

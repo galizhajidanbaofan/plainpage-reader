@@ -37,6 +37,9 @@ object DisplayFormats {
      * 当天「今天 HH:mm」，昨天「昨天 HH:mm」，同年「M月d日」，跨年「yyyy年M月d日」。
      * [lastOpenedAt] 为 null 表示从未打开。
      */
+    /** 便捷重载：以当前时间作为「现在」。 */
+    fun lastRead(lastOpenedAt: Long?): String = lastRead(System.currentTimeMillis(), lastOpenedAt)
+
     fun lastRead(
         nowMillis: Long,
         lastOpenedAt: Long?,

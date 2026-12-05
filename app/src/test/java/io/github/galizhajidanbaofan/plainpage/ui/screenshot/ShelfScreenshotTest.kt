@@ -1,5 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.ui.screenshot
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -164,6 +166,49 @@ class ShelfScreenshotTest {
             ),
         )
         render(ShelfLayout.LIST, ThemeTokensCatalog.Light, sample, "13-shelf-documents.png")
+    }
+
+    /** 完整外壳：大标题书架 + iOS 标签栏，用来检查外壳与内容的位置关系。 */
+    @Test
+    fun appShell() {
+        compose.setContent {
+            PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    ShelfScreen(
+                        layout = ShelfLayout.LIST,
+                        books = books,
+                        loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                        importing = false,
+                        onImport = {},
+                        onOpen = {},
+                        onDelete = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                    io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar(
+                        tabs = listOf(
+                            io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                label = "书库",
+                                icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Books,
+                            ),
+                            io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                label = "最近",
+                                icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Clock,
+                            ),
+                            io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                label = "设置",
+                                icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Sliders,
+                            ),
+                        ),
+                        selectedIndex = 0,
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/24-ios-shell.png")
     }
 
     /**
