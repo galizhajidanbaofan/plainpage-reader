@@ -636,3 +636,47 @@ uses-permission android:name="io.github.galizhajidanbaofan.plainpage.DYNAMIC_REC
 
 - 没有实际播放任何媒体文件（本轮只拉依赖 + 核查权限/包体，功能代码留给后续节点）。
 - release + R8 后的包体增幅未测。
+
+---
+
+## 第十四轮实测（媒体条目 A：有声书 / 视频播放页，2026-12-05）
+
+### 命令
+
+```bash
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+| 项目 | 结果 |
+| --- | --- |
+| 单元测试 | **271 个 / 37 个类，0 失败 0 跳过**（新增 `MediaPlaybackTest` 12 例、`ReadingLocationCodecTest` +2 例、`BookFormatTest` +3 例、`ImportRulesTest` +1 例、`MediaPlayerScreenshotTest` 3 张截图） |
+| Lint | **0 errors / 4 warnings**（3 条依赖版本提示 + 1 条 `mipmap-anydpi-v26` 误报，均为已知取舍） |
+| debug APK | **21,674,646 字节（20.67 MiB）**：比引入依赖时的 21,452,460 字节只多 222,186 字节——媒体代码本身很小，包体大头是 Media3 与内置字体 |
+| 合并后权限 | 仍只有 `WAKE_LOCK` + `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，**无 `INTERNET`** |
+
+### 本轮实现
+
+- 11 种媒体格式进 `BookFormat`（音频 5、视频 6），带 `mediaKind`；扩展名别名 m4b/mka/oga/m2ts/m4v。
+- `ReadingLocation.Media(positionMs, durationMs)` + 编码解码 + 解码时夹紧。
+- `MediaPlayback`（倍速、±15 秒、时间格式、比例）——全部纯算术，可单测。
+- `MediaPlayerViewModel`：ExoPlayer 生命周期、listener、500ms ticker、5s 落库、退出 flush。
+- `MediaMetadataReader` + `CoverStore.extractFromMedia`：音频内嵌图 / 视频首帧 → 400px JPEG 封面；导入时与启动补齐都会跑。
+- `MediaPlayerScreen`：音频版式与视频版式共用控制条；`SeekLine` 用 `PointerInputScope.size` 量宽度。
+
+### 坑表
+
+1. **`PointerInputScope.size` 才是可靠宽度**：我第一版用 `var widthPx = 0` 想靠布局回填，结果进度条点了不跳；`pointerInput` 里的 `size` 是布局后的实测值，直接用。
+2. **media3 的 Compose `PlayerSurface` 标了 `@UnstableApi`**：lint 报 `UnsafeOptInUsageError` 并阻断构建（`abortOnError`），要在 composable 上加 `@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)`；`androidx.annotation.OptIn` 与 Kotlin 的 `@OptIn` 不是同一个。
+3. **`when` 加新子类会连锁**：`ReadingLocation` 多了 `Media` 之后，`DisplayFormats` 两处 `when` 直接编译失败（`'when' expression must be exhaustive`），`barFraction` 还要额外处理 `Float?` 的 null 分支——新增密封类成员时先 grep `when (location)`。
+4. **删字符串要按行删**：`python` 里 `replace('<string ...>\n','')` 因为缩进/换行对不上而静默失配，留下了 `UnusedResources` 警告；用 `sed '/<string name="media_speed">/d'` 更稳。
+5. **`EmptySuperCall`**：`ViewModel.onCleared()` 的父实现是空的，lint 要求删掉 `super.onCleared()`——照做即可，不要压 `@Suppress`。
+
+### 本轮未验证
+
+- **没有在真机/模拟器上真的播过任何音频或视频**（ExoPlayer 的行为、后台播放、耳机键、视频画面缩放都只在代码与离屏截图上验证过）。
+- 字幕（SRT/VTT/ASS）、画中画、锁屏控制（`MediaSession`）尚未接入——依赖已经在了，节点 B 做。
+- 大文件（>1 GB 视频）拖动时的响应未测。
+

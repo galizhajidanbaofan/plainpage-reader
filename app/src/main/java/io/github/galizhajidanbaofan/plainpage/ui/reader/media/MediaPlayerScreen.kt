@@ -1,0 +1,434 @@
+package io.github.galizhajidanbaofan.plainpage.ui.reader.media
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import io.github.galizhajidanbaofan.plainpage.R
+import io.github.galizhajidanbaofan.plainpage.di.AppContainer
+import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaPlayback
+import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
+import io.github.galizhajidanbaofan.plainpage.ui.shelf.label
+import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
+import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+
+private val PAGE_MARGIN = 22.dp
+
+/**
+ * 媒体播放页（有声书 / 视频）。
+ *
+ * 布局沿用纸黑那套：没有图标、没有卡片投影，只有字、发丝线和一个强调色。
+ * 音频是「封面 + 时间 + 一条细进度线 + 三个文字按钮」；视频把画面放进 16:9 的框，
+ * 同一个控制条叠在下面。
+ */
+@Composable
+fun MediaPlayerScreen(
+    bookId: Long,
+    container: AppContainer,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val viewModel: MediaPlayerViewModel = viewModel(
+        key = "media-player-$bookId",
+        factory = MediaPlayerViewModel.factory(bookId, container),
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val coverPath = (state as? MediaUiState.Ready)?.coverPath
+    val cover by produceState<ImageBitmap?>(initialValue = null, coverPath) {
+        value = coverPath?.let { path ->
+            container.coverStore.load(path)?.asImageBitmap()
+        }
+    }
+
+    MediaPlayerContent(
+        state = state,
+        player = viewModel.player,
+        cover = cover,
+        onBack = onBack,
+        onTogglePlay = viewModel::togglePlay,
+        onSeekTo = viewModel::seekTo,
+        onSeekBy = viewModel::seekBy,
+        onCycleSpeed = viewModel::cycleSpeed,
+        modifier = modifier,
+    )
+}
+
+/**
+ * 纯展示层：不建播放器、不读数据库，只吃一个状态。
+ * 截图测试与 UI 测试都直接调它，不需要真的解码音频。
+ */
+@Composable
+fun MediaPlayerContent(
+    state: MediaUiState,
+    player: ExoPlayer?,
+    cover: ImageBitmap?,
+    onBack: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
+    onCycleSpeed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+
+    Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            MediaHeader(
+                state = state,
+                onBack = onBack,
+                onCycleSpeed = onCycleSpeed,
+            )
+            HorizontalDivider(thickness = 1.dp, color = tokens.divider)
+            when (state) {
+                MediaUiState.Loading -> CenteredMessage(stringResource(R.string.media_preparing))
+                is MediaUiState.Failed -> CenteredMessage(state.reason.message())
+                is MediaUiState.Ready -> {
+                    if (state.kind == MediaKind.VIDEO) {
+                        VideoBody(state, player, onTogglePlay, onSeekTo, onSeekBy)
+                    } else {
+                        AudioBody(state, cover, onTogglePlay, onSeekTo, onSeekBy)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaHeader(
+    state: MediaUiState,
+    onBack: () -> Unit,
+    onCycleSpeed: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    val title = (state as? MediaUiState.Ready)?.title ?: stringResource(R.string.app_name)
+    val author = (state as? MediaUiState.Ready)?.author
+    val speed = (state as? MediaUiState.Ready)?.speed ?: 1.0f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.action_back),
+            style = styles.meta,
+            color = tokens.accent,
+            modifier = Modifier
+                .widthIn(max = 96.dp)
+                .pointerInput(Unit) { detectTapGestures { onBack() } },
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = title,
+                style = styles.bookTitle,
+                color = tokens.textPrimary,
+                maxLines = 1,
+            )
+            Text(
+                text = author ?: (if ((state as? MediaUiState.Ready)?.kind == MediaKind.VIDEO) {
+                    stringResource(R.string.media_kicker_video)
+                } else {
+                    stringResource(R.string.media_kicker_audio)
+                }),
+                style = styles.kicker,
+                color = tokens.textSecondary,
+                maxLines = 1,
+            )
+        }
+        Text(
+            text = MediaPlayback.speedLabel(speed),
+            style = styles.meta,
+            color = tokens.accent,
+            textAlign = TextAlign.End,
+            modifier = Modifier
+                .widthIn(min = 56.dp)
+                .pointerInput(Unit) { detectTapGestures { onCycleSpeed() } },
+        )
+    }
+}
+
+@Composable
+private fun AudioBody(
+    state: MediaUiState.Ready,
+    cover: ImageBitmap?,
+    onTogglePlay: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    val shape = RoundedCornerShape(3.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = PAGE_MARGIN),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(modifier = Modifier.height(48.dp))
+        Box(
+            modifier = Modifier
+                .size(240.dp)
+                .clip(shape)
+                .background(tokens.coverWash)
+                .border(1.dp, tokens.divider, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (cover != null) {
+                Image(
+                    bitmap = cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                // 没有内嵌封面时退回首字：与书架占位同一套视觉语言。
+                Text(
+                    text = state.title.take(2),
+                    style = styles.emptyTitle,
+                    color = tokens.accent,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(30.dp))
+        Text(
+            text = state.title,
+            style = styles.screenTitle,
+            color = tokens.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        if (!state.author.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = state.author,
+                style = styles.meta,
+                color = tokens.textSecondary,
+            )
+        }
+        Spacer(modifier = Modifier.height(44.dp))
+        MediaControls(
+            state = state,
+            onTogglePlay = onTogglePlay,
+            onSeekTo = onSeekTo,
+            onSeekBy = onSeekBy,
+        )
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun VideoBody(
+    state: MediaUiState.Ready,
+    player: ExoPlayer?,
+    onTogglePlay: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(state.aspect.coerceIn(0.5f, 2.6f))
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (player != null) {
+                PlayerSurface(
+                    player = player,
+                    modifier = Modifier.fillMaxSize(),
+                    surfaceType = SURFACE_TYPE_SURFACE_VIEW,
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_MARGIN, vertical = 28.dp),
+        ) {
+            MediaControls(
+                state = state,
+                onTogglePlay = onTogglePlay,
+                onSeekTo = onSeekTo,
+                onSeekBy = onSeekBy,
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Box(modifier = Modifier.height(2.dp).fillMaxWidth().background(tokens.divider))
+    }
+}
+
+@Composable
+private fun MediaControls(
+    state: MediaUiState.Ready,
+    onTogglePlay: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    val density = LocalDensity.current
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(
+                R.string.media_time_of,
+                MediaPlayback.formatClock(state.positionMs),
+                MediaPlayback.formatClock(state.durationMs),
+            ),
+            style = styles.meta,
+            color = tokens.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        SeekLine(
+            fraction = state.fraction,
+            onSeekToFraction = { fraction -> onSeekTo(seekTargetOf(fraction, state.durationMs)) },
+        )
+        Spacer(modifier = Modifier.height(26.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ControlLabel(stringResource(R.string.media_back15)) { onSeekBy(-MediaPlayback.SEEK_STEP_MS) }
+            ControlLabel(
+                text = if (state.isPlaying) stringResource(R.string.media_pause) else stringResource(R.string.media_play),
+                accent = true,
+                onClick = onTogglePlay,
+            )
+            ControlLabel(stringResource(R.string.media_forward15)) { onSeekBy(MediaPlayback.SEEK_STEP_MS) }
+        }
+        Spacer(modifier = Modifier.height(density.density.dp))
+    }
+}
+
+private fun seekTargetOf(fraction: Float, durationMs: Long): Long {
+    if (durationMs <= 0L) return 0L
+    return MediaPlayback.clampPosition((durationMs * fraction.coerceIn(0f, 1f)).toLong(), durationMs)
+}
+
+/** 2dp 的进度线：点哪跳哪，横向拖动连续跳。 */
+@Composable
+private fun SeekLine(
+    fraction: Float,
+    onSeekToFraction: (Float) -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(18.dp)
+            .pointerInput(Unit) {
+                // PointerInputScope.size 是布局后的实测尺寸，比 remember 一个变量更可靠
+                detectTapGestures { offset ->
+                    onSeekToFraction((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        onSeekToFraction((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        onSeekToFraction((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
+                    },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        HorizontalDivider(thickness = 2.dp, color = tokens.divider)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(2.dp)
+                .background(tokens.accent),
+        )
+    }
+}
+
+@Composable
+private fun ControlLabel(
+    text: String,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    Text(
+        text = text,
+        style = if (accent) styles.screenTitle else styles.meta,
+        color = if (accent) tokens.accent else tokens.textPrimary,
+        modifier = Modifier
+            .padding(vertical = 6.dp)
+            .pointerInput(Unit) { detectTapGestures { onClick() } },
+    )
+}
+
+@Composable
+private fun CenteredMessage(text: String) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            style = styles.meta,
+            color = tokens.textSecondary,
+            modifier = Modifier.padding(horizontal = PAGE_MARGIN),
+        )
+    }
+}
+
+private fun ReaderException.Reason.message(): String = when (this) {
+    ReaderException.Reason.FILE_MISSING -> "文件不在了：可能被系统清理，或读取权限已失效"
+    ReaderException.Reason.CORRUPTED -> "文件损坏或编码不受支持，播不了"
+    ReaderException.Reason.UNSUPPORTED_ENCODING -> "编码不受支持"
+    ReaderException.Reason.EMPTY_CONTENT -> "这个文件里没有可播放的内容"
+    ReaderException.Reason.TOO_LARGE -> "文件太大，暂时打不开"
+    ReaderException.Reason.UNKNOWN -> "打开失败：未知错误"
+}

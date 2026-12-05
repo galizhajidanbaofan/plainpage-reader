@@ -25,6 +25,17 @@ sealed interface ReadingLocation {
         val chapterIndex: Int,
         val fraction: Float,
     ) : ReadingLocation
+
+    /**
+     * 媒体：按播放位置定位（毫秒）。
+     *
+     * 存 [durationMs] 是为了书架能在不打开文件的情况下算出进度条；
+     * 文件时长变了（换了一版）也不会让旧进度错位——恢复时按比例夹紧。
+     */
+    data class Media(
+        val positionMs: Long,
+        val durationMs: Long,
+    ) : ReadingLocation
 }
 
 /**
@@ -40,6 +51,7 @@ object ReadingLocationCodec {
         is ReadingLocation.Pdf -> "pdf$SEP${location.pageIndex}$SEP${location.fractionInPage}"
         is ReadingLocation.Txt ->
             "txt$SEP${location.charOffset}$SEP${location.chapterIndex}$SEP${location.fraction}"
+        is ReadingLocation.Media -> "media$SEP${location.positionMs}$SEP${location.durationMs}"
     }
 
     /** 解析失败返回 null（调用方按"没有进度"处理，不允许抛异常导致打不开书）。 */
@@ -73,6 +85,18 @@ object ReadingLocationCodec {
                         charOffset = offset,
                         chapterIndex = chapter,
                         fraction = fraction.coerceIn(0f, 1f),
+                    )
+                }
+
+                "media" -> {
+                    if (parts.size != 3) return null
+                    val position = parts[1].toLongOrNull() ?: return null
+                    val duration = parts[2].toLongOrNull() ?: return null
+                    if (position < 0 || duration < 0) return null
+                    // 进度不允许超过时长：文件被替换成更短的版本时，旧进度按上限夹紧。
+                    ReadingLocation.Media(
+                        positionMs = if (duration > 0) position.coerceAtMost(duration) else position,
+                        durationMs = duration,
                     )
                 }
 

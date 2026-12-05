@@ -68,4 +68,14 @@
     <string name="font_song">宋体</string>
     <string name="font_kai">楷体</string>
     <string name="font_deng">等线</string>
+
+    <!-- 媒体条目（有声书 / 视频） -->
+    <string name="media_preparing">正在准备播放</string>
+    <string name="media_play">播放</string>
+    <string name="media_pause">暂停</string>
+    <string name="media_back15">−15 秒</string>
+    <string name="media_forward15">+15 秒</string>
+    <string name="media_time_of">%1$s / %2$s</string>
+    <string name="media_kicker_audio">有声书</string>
+    <string name="media_kicker_video">视频</string>
 </resources>

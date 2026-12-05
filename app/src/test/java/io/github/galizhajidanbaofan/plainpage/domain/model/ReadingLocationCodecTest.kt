@@ -34,6 +34,20 @@ class ReadingLocationCodecTest {
     }
 
     @Test
+    fun `media location round trips`() {
+        val location = ReadingLocation.Media(positionMs = 125_000L, durationMs = 3_600_000L)
+        assertEquals(location, ReadingLocationCodec.decode(ReadingLocationCodec.encode(location)))
+    }
+
+    @Test
+    fun `media location clamps position to duration on decode`() {
+        assertEquals(
+            ReadingLocation.Media(positionMs = 60_000L, durationMs = 60_000L),
+            ReadingLocationCodec.decode("media|90000|60000"),
+        )
+    }
+
+    @Test
     fun `broken input decodes to null rather than throwing`() {
         listOf(
             null,
@@ -47,6 +61,11 @@ class ReadingLocationCodecTest {
             "txt|10|2",
             "txt|10|2|not-a-number",
             "mobi|whatever|1",
+            "media",
+            "media|1000",
+            "media|-1|1000",
+            "media|abc|1000",
+            "media|1000|abc",
         ).forEach { raw ->
             assertNull("输入 $raw 应当被判定为无效", ReadingLocationCodec.decode(raw))
         }

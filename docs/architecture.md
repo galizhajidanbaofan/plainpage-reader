@@ -188,6 +188,22 @@ PDF 和 TXT/EPUB 没有共同的可读结构：它没有「字符偏移」，只
 - **不做文字层**：P0 不抽文本、不选中、不搜索；PDF 的进度只有页码与页内比例，够用且不会因为文本层缺失而失真。
 - **内存**：一页位图按屏宽等比例算（手机竖屏通常 1080×1500 左右），加 3 张缓存与预渲染相邻页，峰值在 20–40 MB 量级；再大的 PDF 也不整本载入，`PdfRenderer` 是按需打开页的。
 
+### 媒体：播放器不进 `ReaderEngine`
+
+有声书和视频不是「翻页文本」，`ReaderEngine` 的 `render/flow`（字符窗口 + `PictureSource`）放不进去，硬塞会让接口变形。所以媒体只在书架与路由层面与书本并列，阅读页换成一套独立的状态机：
+
+| 层 | 文件 | 职责 |
+|---|---|---|
+| 播放 | `ui/reader/media/MediaPlayerViewModel.kt` | 建 `ExoPlayer`（`setHandleAudioBecomingNoisy(true)`，耳机拔出暂停）、挂 listener 更新状态、500ms ticker 刷新进度、每 5s 落库、`onCleared` 里 flush 并 release |
+| 纯算术 | `domain/engine/media/MediaPlayback.kt` | `formatClock`（`m:ss` / `h:mm:ss`）、`clampPosition`、`fraction`、`seekTarget`、`nextSpeed`（0.75→1→1.25→1.5→2→0.75）、`speedLabel` |
+| 元数据 | `data/media/MediaMetadataReader.kt` | `MediaMetadataRetriever` 取标题/艺人/时长，视频取第一帧、音频取内嵌图当封面；损坏容器一律静默返回 null |
+| 界面 | `ui/reader/media/MediaPlayerScreen.kt` | 音频：封面 + 时间 + 2dp 进度线 + 「−15 秒 / 播放暂停 / +15 秒」；视频：`PlayerSurface` 放进 16:9 黑框，同一套控制条 |
+
+- **进度字段**：`ReadingLocation.Media(positionMs, durationMs)`，编码成 `media|position|duration`；解码时把 `positionMs` 夹到 `durationMs` 以内，负数与坏输入一律判无效。
+- **书架进度条**：媒体没有「字符数」，比例由 `positionMs / durationMs` 现算；总时长未知（`durationMs <= 0`）时留白，不画一条会骗人的线。
+- **为什么要 `ACCESS_NETWORK_STATE` 移除**：Media3 自带的 manifest 里有网络状态权限，我们完全离线播放，用 `tools:node="remove"` 显式删掉；合并后只剩 `WAKE_LOCK`（后台播放需要）。
+- **视频不嵌字幕层**：字幕节点 B 再做；本轮只保证能起播、能拖动、能记住位置。
+
 ## 为什么不引这些依赖
 
 | 依赖 | 结论 | 原因 |

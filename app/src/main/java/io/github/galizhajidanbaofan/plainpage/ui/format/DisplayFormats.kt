@@ -67,6 +67,7 @@ object DisplayFormats {
      */
     fun barFraction(location: ReadingLocation?): Float? = when (location) {
         is ReadingLocation.Txt -> location.fraction.coerceIn(0f, 1f)
+        is ReadingLocation.Media -> mediaFraction(location)
         else -> null
     }
 
@@ -76,6 +77,14 @@ object DisplayFormats {
         is ReadingLocation.Epub -> "第 ${(location.fractionInChapter * 100).toInt()}% 章节内位置"
         is ReadingLocation.Pdf -> "第 ${location.pageIndex + 1} 页"
         is ReadingLocation.Txt -> "全文 ${(location.fraction * 100).toInt()}%"
+        is ReadingLocation.Media -> mediaFraction(location)
+            ?.let { "已听 ${(it * 100).toInt()}%" }
+    }
+
+    /** 媒体只有「当前毫秒 / 总毫秒」，比例得自己算；总时长未知时留白。 */
+    private fun mediaFraction(location: ReadingLocation.Media): Float? {
+        if (location.durationMs <= 0L) return null
+        return (location.positionMs.toFloat() / location.durationMs).coerceIn(0f, 1f)
     }
 
     private fun formatOneDecimal(value: Double, unit: String): String {

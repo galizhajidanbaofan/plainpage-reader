@@ -187,6 +187,23 @@ val SUPPORTED_MIME_TYPES: Array<String> = arrayOf(
     "application/rtf",
     "text/rtf",
     "application/vnd.comicbook+zip",
+    // 媒体：音频
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/x-m4a",
+    "audio/flac",
+    "audio/x-flac",
+    "audio/ogg",
+    "audio/wav",
+    "audio/x-wav",
+    // 媒体：视频
+    "video/mp4",
+    "video/x-m4v",
+    "video/webm",
+    "video/x-matroska",
+    "video/quicktime",
+    "video/mp2t",
+    "video/x-flv",
 )
 
 /** 供显示与排查用：这本书的格式是否被支持（不读文件，只看扩展名）。 */

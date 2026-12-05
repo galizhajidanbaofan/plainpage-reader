@@ -26,6 +26,10 @@ import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
 class AppContainer(context: Context) {
 
     private val appContext = context.applicationContext
+
+    /** 播放器需要在主线程持有 Application Context 构造 ExoPlayer。 */
+    val applicationContext: Context get() = appContext
+
     private val database: PlainPageDatabase by lazy { PlainPageDatabase.build(appContext) }
 
     val bookRepository: BookRepository by lazy { RoomBookRepository(database.bookDao()) }
@@ -56,6 +60,19 @@ class AppContainer(context: Context) {
         -> DocumentTextEngine(
             progressSink = { location, _ -> bookRepository.saveLocation(book.id, location) },
         )
+        // 媒体条目不走 ReaderEngine：播放由 MediaPlayerViewModel 直接驱动 ExoPlayer。
+        BookFormat.MP3,
+        BookFormat.M4A,
+        BookFormat.FLAC,
+        BookFormat.OGG,
+        BookFormat.WAV,
+        BookFormat.MP4,
+        BookFormat.WEBM,
+        BookFormat.MKV,
+        BookFormat.MOV,
+        BookFormat.TS,
+        BookFormat.FLV,
+        -> null
     }
 
     /** 书架封面缓存：导入时从 EPUB 抽封面，书架只读缩略图。 */

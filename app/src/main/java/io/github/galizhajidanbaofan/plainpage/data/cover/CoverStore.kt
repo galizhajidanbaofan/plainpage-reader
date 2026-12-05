@@ -3,6 +3,7 @@ package io.github.galizhajidanbaofan.plainpage.data.cover
 import android.graphics.Bitmap
 import androidx.core.graphics.scale
 import android.graphics.BitmapFactory
+import io.github.galizhajidanbaofan.plainpage.data.media.MediaMetadataReader
 import io.github.galizhajidanbaofan.plainpage.domain.engine.epub.EpubArchive
 import io.github.galizhajidanbaofan.plainpage.domain.engine.epub.EpubLimits
 import io.github.galizhajidanbaofan.plainpage.domain.engine.epub.EpubPackageParser
@@ -55,6 +56,48 @@ class CoverStore(private val filesDir: File) {
         } catch (_: RuntimeException) {
             // 损坏的 EPUB、解压炸弹、BitmapFactory 在异常字节上抛的 anything：
             // 封面失败不影响这本书能不能读，所以这里吞掉。
+            null
+        } ?: return@withContext null
+
+        val target = coverFileFor(bookFile)
+        val temp = File(target.parentFile, "${target.name}.part")
+        try {
+            temp.outputStream().buffered().use { sink ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, sink)) {
+                    throw IOException("compress failed")
+                }
+            }
+            if (!temp.renameTo(target)) throw IOException("rename failed")
+            target.absolutePath
+        } catch (_: IOException) {
+            temp.delete()
+            null
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
+     * 从音频/视频抽封面：音频取内嵌封面，视频取第 1 秒的一帧。
+     *
+     * 与 [extractFromEpub] 同一套落盘规则（同目录同名 `.cover.jpg`、`.part` 再改名），
+     * 所以书架、删除、LRU 缓存都不用为媒体单独开一条路径。
+     */
+    suspend fun extractFromMedia(bookFile: File, isVideo: Boolean): String? = withContext(Dispatchers.IO) {
+        val bitmap = try {
+            MediaMetadataReader.coverBitmap(bookFile, isVideo)?.let {
+                if (it.width > TARGET_WIDTH_PX) {
+                    val height = (it.height.toLong() * TARGET_WIDTH_PX / it.width).toInt().coerceAtLeast(1)
+                    val scaled = it.scale(TARGET_WIDTH_PX, height)
+                    if (scaled !== it) it.recycle()
+                    scaled
+                } else {
+                    it
+                }
+            }
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: OutOfMemoryError) {
             null
         } ?: return@withContext null
 

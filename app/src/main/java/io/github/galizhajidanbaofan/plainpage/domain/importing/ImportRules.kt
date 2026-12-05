@@ -74,6 +74,14 @@ object ImportRules {
         "application/x-rtf" to BookFormat.RTF,
         "application/x-cbz" to BookFormat.CBZ,
         "application/comicbook+zip" to BookFormat.CBZ,
+        "audio/x-m4a" to BookFormat.M4A,
+        "audio/x-flac" to BookFormat.FLAC,
+        "audio/x-wav" to BookFormat.WAV,
+        "audio/x-mp3" to BookFormat.MP3,
+        "video/x-m4v" to BookFormat.MP4,
+        "video/m2ts" to BookFormat.TS,
+        "application/x-mpegts" to BookFormat.TS,
+        "audio/mp4a-latm" to BookFormat.M4A,
     )
 
     /** 私有目录内的落盘文件名：用随机 id 而非原文件名，避免重名与奇怪字符。 */

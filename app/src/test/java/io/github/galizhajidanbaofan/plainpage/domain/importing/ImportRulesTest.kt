@@ -85,6 +85,23 @@ class ImportRulesTest {
     }
 
     @Test
+    fun `detectFormat 认识媒体格式与别名`() {
+        assertEquals(BookFormat.MP3, ImportRules.detectFormat("chapter.mp3", null))
+        assertEquals(BookFormat.MP3, ImportRules.detectFormat("x.bin", "audio/mpeg"))
+        assertEquals(BookFormat.M4A, ImportRules.detectFormat("book.m4b", null))
+        assertEquals(BookFormat.M4A, ImportRules.detectFormat("x.bin", "audio/x-m4a"))
+        assertEquals(BookFormat.FLAC, ImportRules.detectFormat("x.bin", "audio/x-flac"))
+        assertEquals(BookFormat.WAV, ImportRules.detectFormat("x.bin", "audio/x-wav"))
+        assertEquals(BookFormat.MP4, ImportRules.detectFormat("clip.mp4", null))
+        assertEquals(BookFormat.MP4, ImportRules.detectFormat("x.bin", "video/x-m4v"))
+        assertEquals(BookFormat.WEBM, ImportRules.detectFormat("clip.bin", "video/webm"))
+        assertEquals(BookFormat.MKV, ImportRules.detectFormat("x.bin", "video/x-matroska"))
+        assertEquals(BookFormat.TS, ImportRules.detectFormat("x.bin", "video/mp2t"))
+        assertEquals(BookFormat.TS, ImportRules.detectFormat("x.bin", "video/m2ts"))
+        assertEquals(BookFormat.FLV, ImportRules.detectFormat("x.flv", null))
+    }
+
+    @Test
     fun `storageFileName 用随机 id 加格式扩展名`() {
         assertEquals("abc-123.epub", ImportRules.storageFileName("abc-123", BookFormat.EPUB))
         assertEquals("abc-123.txt", ImportRules.storageFileName("abc-123", BookFormat.TXT))

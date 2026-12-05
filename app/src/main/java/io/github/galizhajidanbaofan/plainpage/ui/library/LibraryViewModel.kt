@@ -13,6 +13,7 @@ import io.github.galizhajidanbaofan.plainpage.data.importing.ImportResult
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
+import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,8 +118,14 @@ class LibraryViewModel(
      * 所以这里既不重试也不报错——书架会自然回退到占位样式。
      */
     private suspend fun storeCover(bookId: Long, book: Book) {
-        if (book.format != BookFormat.EPUB) return
-        val coverPath = coverStore.extractFromEpub(File(book.localPath)) ?: return
+        val file = File(book.localPath)
+        val coverPath = when {
+            book.format == BookFormat.EPUB -> coverStore.extractFromEpub(file)
+            // 媒体封面：音频取内嵌图，视频抽第一帧
+            book.format.isMedia ->
+                coverStore.extractFromMedia(file, isVideo = book.format.mediaKind == MediaKind.VIDEO)
+            else -> null
+        } ?: return
         bookRepository.setCover(bookId, coverPath)
     }
 
@@ -130,7 +137,8 @@ class LibraryViewModel(
         viewModelScope.launch {
             val shelf = bookRepository.observeShelf().first()
             for (book in shelf) {
-                if (book.format != BookFormat.EPUB || book.coverPath != null) continue
+                val needCover = book.format == BookFormat.EPUB || book.format.isMedia
+                if (!needCover || book.coverPath != null) continue
                 storeCover(book.id, book)
             }
         }

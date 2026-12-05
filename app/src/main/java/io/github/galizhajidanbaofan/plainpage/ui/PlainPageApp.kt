@@ -58,6 +58,7 @@ import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryMessage
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryViewModel
 import io.github.galizhajidanbaofan.plainpage.ui.reader.ReaderScreen
+import io.github.galizhajidanbaofan.plainpage.ui.reader.media.MediaPlayerScreen
 import io.github.galizhajidanbaofan.plainpage.ui.reader.pdf.PdfReaderScreen
 import io.github.galizhajidanbaofan.plainpage.ui.recent.RecentScreen
 import io.github.galizhajidanbaofan.plainpage.ui.settings.SettingsScreen
@@ -329,6 +330,18 @@ private fun ReaderRoute(
         BookFormat.PDF,
         BookFormat.CBZ,
         -> PdfReaderScreen(bookId = bookId, container = container, onBack = onBack)
+        BookFormat.MP3,
+        BookFormat.M4A,
+        BookFormat.FLAC,
+        BookFormat.OGG,
+        BookFormat.WAV,
+        BookFormat.MP4,
+        BookFormat.WEBM,
+        BookFormat.MKV,
+        BookFormat.MOV,
+        BookFormat.TS,
+        BookFormat.FLV,
+        -> MediaPlayerScreen(bookId = bookId, container = container, onBack = onBack)
         else -> ReaderScreen(bookId = bookId, container = container, onBack = onBack)
     }
 }
