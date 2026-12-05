@@ -763,3 +763,44 @@ rm -rf app/build/test-results
 - 睡眠定时到点暂停、后台状态下的计时（进程被杀、系统省电限制）未在真机验证。
 - 元数据回写只在导入时跑一次；已有旧条目的补齐依赖下次进书架。
 
+
+---
+
+## 第十七轮实测（竖屏录制视频显示异常修复，2026-12-06）
+
+### 现象
+
+用户反馈「竖屏录制的视频无法正常播放」。手机竖拍视频在容器里通常写成 **1920×1080 + `rotation=90`**，真实显示是 1080×1920。
+
+### 根因（两个叠加）
+
+1. `MediaPlayerViewModel.publish()` 用 `Player.getVideoSize()` 的 `width / height` 当画面宽高比。Media3 给的是**未旋转尺寸**，竖屏录像算出来是 16:9。
+2. `VideoBody` 又用这个宽高比 `Modifier.aspectRatio(...)` 开了一个 411×231 的扁框，ExoPlayer 在里面做 letterbox，竖屏画面被压成中间一条窄的竖条——看起来就像「放不出来」。
+
+### 修法
+
+- **画面改为「全区域舞台」**：`PlayerSurface` 用 `Modifier.fillMaxSize()` 占满控制条以上的全部空间（`weight(1f)`），宽高比交给 ExoPlayer 的 letterbox 处理。容器宽高比算错最多变成黑边，不会再出现「画面缩成一条」。
+- **宽高比只留两处用途**：`MediaPlayback.videoAspect(width, height, rotationDegrees)` 做旋转修正（90/270 交换宽高、夹到 0.2–5），`MediaPlayback.pipAspect(aspect)` 把比值夹进 Android 允许的 0.42–2.39。
+- 删除自己算框用的 `fitVideo()`/`VideoBox`（连同两例测试），避免留下「算宽高比再开框」的老路。
+
+### 结果
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **296 个 / 40 个类 / 0 失败**（新增 4 例：旋转修正、脏数据夹紧、画中画夹紧；截图新增 `23-media-video-portrait`） |
+| lint | **0 errors / 1 warning**（离线跑时依赖版本类检查不出现的缘故，见坑 4） |
+| APK | **21,713,659 字节（20.71 MiB）** |
+| 权限 | 未变，仍无 `INTERNET` |
+
+### 坑表
+
+1. **`Player.getVideoSize()` 不含旋转**：竖屏录像在容器里是横的，宽高比必须结合 `Format.rotationDegrees`（90/270 交换）才正确。
+2. **`Tracks.Group` 没有 `formats` 属性**：取某一轨的格式要 `group.getTrackFormat(index)`，而且它是 `@UnstableApi`——在 Kotlin 里要用 `@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)`，用 Kotlin 的 `@OptIn` 无效，lint 会以 error 级 `UnsafeOptInUsageError` 阻断构建。
+3. **`PictureInPictureParams.setAspectRatio` 有硬性范围**：Android 只接受 1/2.39 ≈ 0.42 到 2.39，超出直接 `IllegalArgumentException`（画中画按钮一按就崩）。竖屏视频必须传 `100 : 178` 这种反向比值，而不是 `0 : 1`。
+4. **离线时 lint 的依赖版本检查会消失**：联网时 `GradleDependency` 报 3 条、离线时一条都不报，所以「0 error / 4 warning」与「0 error / 1 warning」差异来自网络，不是代码变好。
+5. **测试夹具里别手写两遍字段**：CHAP 那次是真教训，这次 fixture 用 `Canvas` 造截图，同样记住「只画不量」（Robolectric 里 `Paint.measureText` 返回 0）。
+
+### 本轮未验证
+
+- 仍然**没有真机**：竖屏视频是否真的居中显示、旋转是否正确、画中画在竖屏下的宽高比，都需要设备确认。
+- 若真机上「完全黑屏只有声音」，那不是版式问题而是解码不支持（常见于 10-bit HEVC / HDR 竖拍），需要具体文件与编码信息再处理。

@@ -1,6 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.domain.engine.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,5 +80,30 @@ class MediaPlaybackTest {
     fun `spread 里每种倍速互不相同且都大于零`() {
         assertTrue(MediaPlayback.SPEEDS.all { it > 0f })
         assertEquals(MediaPlayback.SPEEDS.size, MediaPlayback.SPEEDS.toSet().size)
+    }
+
+    @Test
+    fun `竖屏录像按旋转修正宽高比`() {
+        // 手机竖屏录制常见写法：容器里 1920x1080 + rotation=90
+        assertEquals(1080f / 1920f, MediaPlayback.videoAspect(1920, 1080, 90)!!, 0.0001f)
+        assertEquals(1080f / 1920f, MediaPlayback.videoAspect(1920, 1080, 270)!!, 0.0001f)
+        assertEquals(1920f / 1080f, MediaPlayback.videoAspect(1920, 1080, 0)!!, 0.0001f)
+        assertEquals(1920f / 1080f, MediaPlayback.videoAspect(1920, 1080, 180)!!, 0.0001f)
+    }
+
+    @Test
+    fun `宽高比脏数据被夹紧或丢弃`() {
+        assertNull(MediaPlayback.videoAspect(0, 1080, 0))
+        assertNull(MediaPlayback.videoAspect(1920, 0, 0))
+        assertEquals(MediaPlayback.MAX_VIDEO_ASPECT, MediaPlayback.videoAspect(10_000, 1, 0)!!, 0.0001f)
+        assertEquals(MediaPlayback.MIN_VIDEO_ASPECT, MediaPlayback.videoAspect(1, 10_000, 0)!!, 0.0001f)
+    }
+
+    @Test
+    fun `画中画宽高比夹到系统允许范围`() {
+        assertEquals(9f / 16f, MediaPlayback.pipAspect(9f / 16f), 0.0001f)
+        assertEquals(MediaPlayback.PIP_MAX_ASPECT, MediaPlayback.pipAspect(3f), 0.0001f)
+        assertEquals(MediaPlayback.PIP_MIN_ASPECT, MediaPlayback.pipAspect(0.1f), 0.0001f)
+        assertEquals(16f / 9f, MediaPlayback.pipAspect(Float.NaN), 0.0001f)
     }
 }

@@ -13,6 +13,17 @@ object MediaPlayback {
 
     const val SEEK_STEP_MS: Long = 15_000L
 
+    /** 视频宽高比的合理区间：超出这个范围的元数据当脏数据处理。 */
+    const val MIN_VIDEO_ASPECT: Float = 0.2f
+    const val MAX_VIDEO_ASPECT: Float = 5f
+
+    /** 拿不到画面尺寸时用的宽高比。 */
+    const val DEFAULT_VIDEO_ASPECT: Float = 16f / 9f
+
+    /** 画中画允许的宽高比范围（Android 要求 1/2.39 ~ 2.39）。 */
+    const val PIP_MIN_ASPECT: Float = 0.42f
+    const val PIP_MAX_ASPECT: Float = 2.39f
+
     /**
      * 把毫秒格式化成 `m:ss` 或 `h:mm:ss`。
      *
@@ -58,6 +69,30 @@ object MediaPlayback {
         val index = SPEEDS.indexOfFirst { kotlin.math.abs(it - current) < 0.001f }
         if (index < 0) return 1.0f
         return SPEEDS[(index + 1) % SPEEDS.size]
+    }
+
+    /**
+     * 视频画面的宽高比（宽 / 高），已把旋转算进去。
+     *
+     * 手机竖屏录制的视频通常是「1920×1080 + rotation=90」这样存的：容器里的
+     * 宽高是横的，实际显示是竖的。只看 width/height 会算成 16:9，画面被塞进
+     * 一个扁框里，看起来就像「竖屏视频放不出来」。旋转 90/270 时交换宽高。
+     */
+    fun videoAspect(width: Int, height: Int, rotationDegrees: Int = 0): Float? {
+        if (width <= 0 || height <= 0) return null
+        val turned = rotationDegrees % 180 != 0
+        val w = if (turned) height else width
+        val h = if (turned) width else height
+        val aspect = w.toFloat() / h.toFloat()
+        if (!aspect.isFinite() || aspect <= 0f) return null
+        return aspect.coerceIn(MIN_VIDEO_ASPECT, MAX_VIDEO_ASPECT)
+    }
+
+
+    /** 画中画要求的宽高比范围（超出会被系统拒绝）。 */
+    fun pipAspect(aspect: Float): Float {
+        val safe = if (aspect.isFinite() && aspect > 0f) aspect else DEFAULT_VIDEO_ASPECT
+        return safe.coerceIn(PIP_MIN_ASPECT, PIP_MAX_ASPECT)
     }
 
     /** 倍速标签：`1.0×`、`1.25×`。 */

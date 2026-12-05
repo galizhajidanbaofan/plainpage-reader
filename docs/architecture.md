@@ -208,6 +208,7 @@ PDF 和 TXT/EPUB 没有共同的可读结构：它没有「字符偏移」，只
 - **为什么要 `ACCESS_NETWORK_STATE` 移除**：Media3 自带的 manifest 里有网络状态权限，我们完全离线播放，用 `tools:node="remove"` 显式删掉；合并后只剩 `WAKE_LOCK`（后台播放需要）。
 - **字幕怎么进来**：`MediaItem` 用 `SubtitleConfiguration` 外挂字幕文件（Media3 自带的 SubRip / WebVTT / SSA 解析器），`onCues` 只取当下第一条 cue 的文字叠在画面底部；`onTracksChanged` 里看有没有 `C.TRACK_TYPE_TEXT` 轨来决定要不要显示「字幕 · 开 / 关」。SRT/WebVTT 支持完整；ASS 走 Media3 的基础解析，定位/特效不还原（要还原得引 libass + 原生库，与「不加包体」冲突，暂不做）。
 - **画中画**：视频页按返回先 `enterPictureInPictureMode`（只给宽高比，不给 source rect——画面铺满整屏，没有更小的矩形可给），只有 `FEATURE_PICTURE_IN_PICTURE` 且当前是 Activity 时才尝试；lint 的 `PictureInPictureIssue` 因此显式关掉（我们在 `MediaPlayerScreen` 里自己设了宽高比并包了 `runCatching`）。
+- **视频画面用「全区域舞台」而不是「按元数据开框」**：`PlayerSurface` 占满控制条以上的可用空间，由 ExoPlayer 自己按视频真实宽高比做 letterbox。原因是容器里的宽高比不可靠——手机竖拍视频常写成 `1920×1080 + rotation=90`（`Player.getVideoSize()` 拿到的是未旋转尺寸），自己按它算框会把竖屏画面压成中间一条，用户看到的现象就是「竖屏视频放不出来」。宽高比现在只用于两处：`videoAspect()` 做旋转修正（供画中画），`pipAspect()` 把比值夹进 Android 允许的 0.42–2.39（超出 `setAspectRatio` 会抛 `IllegalArgumentException`）。
 - **服务导出**：`MediaPlaybackService` 设 `android:exported="false"`——控制只来自应用内 `MediaController` 与系统媒体控制，不暴露给第三方应用；需要外部控制（如车机）时再评估导出与权限。
 
 ## 为什么不引这些依赖

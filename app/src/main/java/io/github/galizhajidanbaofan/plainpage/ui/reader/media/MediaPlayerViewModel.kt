@@ -234,6 +234,19 @@ class MediaPlayerViewModel(
         }
     }
 
+    /** 当前选中的视频轨旋转角（Media3 把未旋转的宽高给 `videoSize`，旋转角度在 Format 里）。 */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun rotationDegreesOf(player: Player): Int {
+        for (group in player.currentTracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO) continue
+            for (index in 0 until group.length) {
+                val rotation = group.getTrackFormat(index).rotationDegrees
+                if (rotation != 0) return rotation
+            }
+        }
+        return 0
+    }
+
     private fun cueText(cueGroup: CueGroup): String? {
         val lines = cueGroup.cues.mapNotNull { cue -> cue.text?.toString()?.trim() }
             .filter { it.isNotEmpty() }
@@ -250,12 +263,11 @@ class MediaPlayerViewModel(
         if (duration > 0L) durationMs = duration
         val position = MediaPlayback.clampPosition(created.currentPosition, durationMs)
         val aspect = if (kind == MediaKind.VIDEO) {
+            // 竖屏录像常见「1920×1080 + rotation=90」，必须按旋转后的宽高比算，
+            // 否则画面被塞进 16:9 扁框，看着就像竖屏视频放不出来。
             val size = created.videoSize
-            if (size.width > 0 && size.height > 0) {
-                size.width.toFloat() / size.height.toFloat()
-            } else {
-                DEFAULT_VIDEO_ASPECT
-            }
+            MediaPlayback.videoAspect(size.width, size.height, rotationDegreesOf(created))
+                ?: DEFAULT_VIDEO_ASPECT
         } else {
             COVER_ASPECT
         }

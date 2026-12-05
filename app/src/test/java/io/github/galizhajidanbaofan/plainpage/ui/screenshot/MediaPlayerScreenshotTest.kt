@@ -180,6 +180,28 @@ class MediaPlayerScreenshotTest {
     }
 
     @Test
+    fun videoPlayerPortrait() {
+        render(
+            state = MediaUiState.Ready(
+                kind = MediaKind.VIDEO,
+                title = "手机竖拍 · 河岸",
+                author = "2026 冬 · 片段",
+                coverPath = null,
+                durationMs = 96_000L,
+                positionMs = 24_000L,
+                isPlaying = true,
+                speed = 1.0f,
+                aspect = 9f / 16f,
+                subtitle = "河面结冰了，他蹲在岸边等天亮。",
+                hasSubtitles = true,
+                subtitlesEnabled = true,
+            ),
+            cover = null,
+            name = "23-media-video-portrait",
+        )
+    }
+
+    @Test
     fun videoPlayer() {
         render(
             state = MediaUiState.Ready(

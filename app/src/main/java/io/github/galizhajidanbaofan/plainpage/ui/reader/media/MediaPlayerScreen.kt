@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
@@ -411,17 +411,26 @@ private fun VideoBody(
     // 视频页按返回键先进画中画（有画面时才有意义），再按一次才退出。
     BackHandler(enabled = canEnterPictureInPicture(context)) {
         val activity = context as Activity
+        val pip = MediaPlayback.pipAspect(state.aspect)
+        val rational = if (pip >= 1f) {
+            android.util.Rational((pip * 100).roundToInt(), 100)
+        } else {
+            android.util.Rational(100, (100 / pip).roundToInt())
+        }
         val params = PictureInPictureParams.Builder()
-            .setAspectRatio(android.util.Rational(state.aspect.toInt().coerceAtLeast(1), 1))
+            .setAspectRatio(rational)
             .build()
         runCatching { activity.enterPictureInPictureMode(params) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // 画面占满控制条之外的全部空间，由播放器自己按视频真实宽高比做 letterbox。
+        // 不自己算「按宽高比开一个框」：容器元数据里的尺寸不可靠（竖屏录像常写成
+        // 1920×1080 + rotation=90），算错就会把画面缩成中间一条，看着像放不出来。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(state.aspect.coerceIn(0.5f, 2.6f))
+                .weight(1f)
                 .background(Color.Black),
             contentAlignment = Alignment.Center,
         ) {
@@ -460,7 +469,6 @@ private fun VideoBody(
             SubtitleToggle(state, onToggleSubtitles)
             MediaExtras(state, onOpenChapters, onCycleSleepTimer)
         }
-        Spacer(modifier = Modifier.weight(1f))
         Box(modifier = Modifier.height(2.dp).fillMaxWidth().background(tokens.divider))
     }
 }
