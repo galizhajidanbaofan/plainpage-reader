@@ -37,6 +37,45 @@ object IosIcons {
         )
     }.build()
 
+    /** 实心图标：播放/暂停这种「面」而不是「线」的形状。 */
+    private fun solidIcon(
+        name: String,
+        block: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit,
+    ): ImageVector = ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            pathBuilder = block,
+        )
+    }.build()
+
+    /** 播放：实心三角。 */
+    val Play: ImageVector = solidIcon("IosPlay") {
+        moveTo(8.4f, 5.4f)
+        lineTo(19.2f, 12f)
+        lineTo(8.4f, 18.6f)
+        close()
+    }
+
+    /** 暂停：两条实心竖条。 */
+    val Pause: ImageVector = solidIcon("IosPause") {
+        moveTo(8.2f, 5.6f)
+        horizontalLineToRelative(2.9f)
+        verticalLineToRelative(12.8f)
+        horizontalLineToRelative(-2.9f)
+        close()
+        moveTo(12.9f, 5.6f)
+        horizontalLineToRelative(2.9f)
+        verticalLineToRelative(12.8f)
+        horizontalLineToRelative(-2.9f)
+        close()
+    }
+
     /** 书架：两本并排立着的书。 */
     val Books: ImageVector = icon("IosBooks") {
         // 两本立着的书：左边一本稍矮、右边一本稍高，贴底对齐，读起来像书架而不是两根竖线。

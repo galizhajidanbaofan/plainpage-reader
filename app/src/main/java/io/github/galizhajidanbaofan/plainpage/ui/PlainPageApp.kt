@@ -273,11 +273,13 @@ private fun PlainPageNavHost(
             },
             // 退场只做「向右滑出」：整页顺着手感方向走完整屏，不再缩放。
             // 缩放会在纸页边缘露出书架，看起来像画面被压扁；纯位移才像把这一页推回右边。
+            // 退场只做滑动、不叠淡出：淡出会让「页面后退」看起来像「整页消失」，
+            // 用户的直觉是 iOS 那种「整页跟着手指滑走」。
             popExitTransition = {
                 slideOutHorizontally(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
                     targetOffsetX = { width -> width },
-                ) + fadeOut(animationSpec = tween(durationMillis = 200, delayMillis = 40))
+                )
             },
         ) { entry ->
             val bookId = entry.arguments?.getLong(ARG_BOOK_ID) ?: return@composable

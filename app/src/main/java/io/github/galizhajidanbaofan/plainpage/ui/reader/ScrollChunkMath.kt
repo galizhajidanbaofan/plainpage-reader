@@ -36,8 +36,15 @@ object ScrollChunkMath {
         return chunk * chunkChars
     }
 
-    fun fraction(charOffset: Int, charCount: Int): Float {
+    /**
+     * 进度比例。
+     *
+     * [atEnd] 表示列表已经滚到底：此时必须给 100%，而不是「最后一块的起点 / 全文长度」——
+     * 最后一块的起点永远小于全长，用户滑到最底却看到 92%，会以为没读完。
+     */
+    fun fraction(charOffset: Int, charCount: Int, atEnd: Boolean = false): Float {
         if (charCount <= 0) return 0f
+        if (atEnd) return 1f
         return (charOffset.coerceIn(0, charCount).toFloat() / charCount.toFloat()).coerceIn(0f, 1f)
     }
 }

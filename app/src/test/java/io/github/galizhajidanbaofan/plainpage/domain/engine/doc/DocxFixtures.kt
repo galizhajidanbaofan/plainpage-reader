@@ -20,6 +20,15 @@ internal object DocxFixtures {
         title: String? = null,
         author: String? = null,
         extraEntries: Map<String, String> = emptyMap(),
+    ): File = buildBody(file, bodyXml(paragraphs), title, author, extraEntries)
+
+    /** 直接给 body 里的 XML：表格、文本框、内容控件这些结构用它造。 */
+    fun buildBody(
+        file: File,
+        body: String,
+        title: String? = null,
+        author: String? = null,
+        extraEntries: Map<String, String> = emptyMap(),
     ): File {
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("[Content_Types].xml"))
@@ -34,7 +43,7 @@ internal object DocxFixtures {
             zip.closeEntry()
 
             zip.putNextEntry(ZipEntry("word/document.xml"))
-            zip.write(documentXml(paragraphs).toByteArray())
+            zip.write(documentXml(body).toByteArray())
             zip.closeEntry()
 
             val metadata = listOfNotNull(
@@ -63,9 +72,15 @@ internal object DocxFixtures {
         return file
     }
 
-    private fun documentXml(paragraphs: List<Paragraph>): String = buildString {
+    private fun documentXml(body: String): String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?>""")
-        append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>""")
+        append("""<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""" + "\"")
+        append(""" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:body>""")
+        append(body)
+        append("</w:body></w:document>")
+    }
+
+    fun bodyXml(paragraphs: List<Paragraph>): String = buildString {
         paragraphs.forEach { paragraph ->
             append("<w:p>")
             if (paragraph.style != null) {
@@ -74,8 +89,32 @@ internal object DocxFixtures {
             append("""<w:r><w:t xml:space="preserve">${escape(paragraph.text)}</w:t></w:r>""")
             append("</w:p>")
         }
-        append("</w:body></w:document>")
     }
+
+    /** 表格：每格一个段落，单元格文字用制表符拼、行用换行。 */
+    fun table(vararg rows: List<String>): String = buildString {
+        append("<w:tbl>")
+        rows.forEach { cells ->
+            append("<w:tr>")
+            cells.forEach { cell ->
+                append("<w:tc><w:p><w:r><w:t>")
+                append(escape(cell))
+                append("</w:t></w:r></w:p></w:tc>")
+            }
+            append("</w:tr>")
+        }
+        append("</w:tbl>")
+    }
+
+    /** 一个装着文字的文本框（`w:drawing` → `wps:txbx` → `w:txbxContent`）。 */
+    fun textBoxParagraph(text: String): String =
+        """<w:p><w:r><w:drawing><wps:txbx><w:txbxContent>""" +
+            """<w:p><w:r><w:t>${escape(text)}</w:t></w:r></w:p>""" +
+            """</w:txbxContent></wps:txbx></w:drawing></w:r></w:p>"""
+
+    /** 内容控件包裹的一段文字。 */
+    fun sdtParagraph(text: String): String =
+        """<w:sdt><w:sdtContent><w:p><w:r><w:t>${escape(text)}</w:t></w:r></w:p></w:sdtContent></w:sdt>"""
 
     private fun escape(value: String): String = value
         .replace("&", "&amp;")

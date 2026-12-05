@@ -106,4 +106,29 @@ class MediaPlaybackTest {
         assertEquals(MediaPlayback.PIP_MIN_ASPECT, MediaPlayback.pipAspect(0.1f), 0.0001f)
         assertEquals(16f / 9f, MediaPlayback.pipAspect(Float.NaN), 0.0001f)
     }
+
+    /** 横屏视频在竖屏容器里：宽度铺满，高度按比例缩小，不拉伸。 */
+    @Test
+    fun landscapeVideoFillsWidthOnly() {
+        val (w, h) = MediaPlayback.fittedStage(420f, 1_000f, 16f / 9f)
+        assertEquals(420f, w, 0.01f)
+        assertEquals(236.25f, h, 0.01f)
+    }
+
+    /** 竖屏视频在竖屏容器里：高度铺满，宽度按比例缩小。 */
+    @Test
+    fun portraitVideoFillsHeightOnly() {
+        val (w, h) = MediaPlayback.fittedStage(420f, 600f, 9f / 16f)
+        assertEquals(600f, h, 0.01f)
+        assertEquals(337.5f, w, 0.01f)
+    }
+
+    /** 比例非法或容器为 0 时给 0，调用方会退回兜底比例。 */
+    @Test
+    fun fittedStageHandlesBadInput() {
+        assertEquals(0f to 0f, MediaPlayback.fittedStage(0f, 600f, 1.5f))
+        val (w, h) = MediaPlayback.fittedStage(400f, 300f, 0f)
+        assertEquals(400f, w, 0.01f)
+        assertEquals(225f, h, 0.01f)
+    }
 }

@@ -33,6 +33,46 @@ class DocxTextExtractorTest {
     }
 
     @Test
+    fun `table cells are flattened row by row`() {
+        val body = DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "报名表"))) +
+            DocxFixtures.table(listOf("姓名", "张三"), listOf("学号", "2026001")) +
+            DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "以上信息确认无误。")))
+        val file = DocxFixtures.buildBody(File(dir, "table.docx"), body)
+
+        val document = DocxTextExtractor.extract(file)
+
+        assertTrue(document.text.contains("姓名\t张三"))
+        assertTrue(document.text.contains("学号\t2026001"))
+        assertTrue(document.text.contains("以上信息确认无误。"))
+    }
+
+    @Test
+    fun `text box content is kept`() {
+        val body = DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "通知"))) +
+            DocxFixtures.textBoxParagraph("请于本周五前提交纸质版") +
+            DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "教学办公室")))
+        val file = DocxFixtures.buildBody(File(dir, "textbox.docx"), body)
+
+        val document = DocxTextExtractor.extract(file)
+
+        assertTrue(document.text.contains("请于本周五前提交纸质版"))
+        assertTrue(document.text.contains("教学办公室"))
+    }
+
+    @Test
+    fun `content control paragraphs are kept`() {
+        val body = DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "表头"))) +
+            DocxFixtures.sdtParagraph("控件里的正文") +
+            DocxFixtures.bodyXml(listOf(DocxFixtures.Paragraph(null, "表尾")))
+        val file = DocxFixtures.buildBody(File(dir, "sdt.docx"), body)
+
+        val document = DocxTextExtractor.extract(file)
+
+        assertTrue(document.text.contains("控件里的正文"))
+        assertTrue(document.text.contains("表尾"))
+    }
+
+    @Test
     fun `missing document xml is reported as corrupted`() {
         val file = File(dir, "no-document.docx")
         ZipOutputStream(file.outputStream()).use { zip ->

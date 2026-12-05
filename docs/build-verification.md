@@ -846,3 +846,49 @@ rm -rf app/build/test-results
 
 - 仍然没有真机：iOS 外壳在真机上的字体渲染、标签栏与手势导航条的间距、深色模式下 `#000000` 底的观感，都需要设备确认。
 - 大标题「随内容滚动」目前是不滚动（固定），与 iOS 的 collapsing large title 不完全一致，属已知简化。
+
+---
+
+## 第十九轮实测（DOCX 分页 / 滚动进度 / 视频舞台 / 文案，2026-12-06）
+
+用户报的五件事：DOCX 只能翻第一页、滚动到底进度不是 100%、横屏视频被拉伸、播放暂停要图案、书架改名资料与系统返回的退场动画。
+
+### 命令
+
+```bash
+rm -rf app/build/test-results
+JAVA_HOME=$WS/.toolchain/jdk21 \
+ANDROID_HOME=$WS/.toolchain ANDROID_SDK_ROOT=$WS/.toolchain \
+ANDROID_USER_HOME=$WS/.toolchain/android-home GRADLE_USER_HOME=$WS/.toolchain/gradle-home \
+JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=$WS/.toolchain/tmp \
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **314 个 / 43 个类 / 0 失败**（新增 `PageWindowTest` 7 例、`ReaderWindowTest` 2 例，`ScrollChunkMathTest`/`MediaPlaybackTest` 各补 3 例，DOCX 新增表格/文本框/内容控件 3 例） |
+| lint | **0 errors / 1 warning** |
+| APK | **21,720,384 字节（20.71 MiB）** |
+
+### 根因与修法
+
+1. **DOCX「只能翻第一页」**：`ReaderPager.DEFAULT_WINDOW_CHARS = 1200`，而 411dp 宽、17.5sp 正文一屏只放得下约 400 字——窗口远大于一屏，超出的字被 `Text` 裁掉，706 字的文档第二页落在 1200 之后就是空白。修法：新增 `ui/reader/PageWindow.estimate(widthDp, heightDp, fontSizeDp, lineHeightDp)`（列数 × 行数 × 0.94，夹在 160–2400），`ReaderContent` 用 `BoxWithConstraints` 实测正文区宽高并回调 `ReaderViewModel.updateWindowChars()`，由它重建 `ReaderPager` 与页序列（字符偏移不变，读者不会跳走）。
+2. **DOCX 正文抽取漏内容**：旧实现只遍历 body 顶层 `w:p`，表格 / 文本框 / 内容控件里的文字全丢（5.8 MB 的手册只抽到 706 字）。改成块递归：`tbl` 按行平铺（单元格用 `\t`、行用 `\n`）、`sdt` 下钻 `sdtContent`、段落内 `txbxContent` 用空格拼。
+3. **滚动到底不是 100%**：进度按「最后一块的起点 / 全文长度」算，永远差一截。`ScrollChunkMath.fraction` 增加 `atEnd` 参数，`ScrollBody` 用 `snapshotFlow { firstVisibleItemIndex to !listState.canScrollForward }` 上报，到底即 1f。
+4. **横屏视频被拉伸**：播放器把画面铺满容器，比例不一致就变形。新增 `MediaPlayback.fittedStage(containerWidth, containerHeight, aspect)` 求最大内接矩形，视频区用 `BoxWithConstraints` 按 `state.aspect` 开等比舞台（贴顶排、控制条紧跟画面），不再撑满整屏。
+5. **交互细节**：播放/暂停改成自绘实心 `IosIcons.Play` / `IosIcons.Pause`（不再用文字）；`action_back` 返回书架→返回、`nav_shelf`/`shelf_title` 书架→资料、`settings_shelf_layout` 资料布局；`popExitTransition` 去掉淡出，只做 300ms 右滑，`ReaderScreen` 加 `BackHandler` 让系统返回走同一套导航弹出。
+
+### 坑表
+
+1. **测试夹具拼 XML 时漏了一个引号**：`documentXml()` 里 `<w:document xmlns:w="...main` 少了收尾 `"`，结果是「属性值必须以 > 或 /> 结束」的 SAX 报错，而错误被包装成「DOCX 内部 XML 结构损坏」，看起来像解析器坏了。教训：夹具报 CORRUPTED 时先打印 `error.cause?.message`。
+2. **`root.childElement("body")` 的接收者是 `Document`，不是 `Element`**：换成 `root.documentElement` 后 `?: root` 会让类型退化成 `Any`，必须显式标注 `val documentElement: Element`。
+3. **`TextStyle.lineHeight` 可能是 `TextUnit.Unspecified`**：量窗口前要 `if (lineHeight.isSp) lineHeight else fontSize * 1.6f`。
+4. **`Modifier.wrapContentHeight()` 需要单独 import**（`androidx.compose.foundation.layout.wrapContentHeight`），批量改布局时容易漏。
+5. **探针测试留在源码里会污染别人的构建**（它读 `C:/Users/19853/Downloads/*.docx`）：验证完要移出 `app/src/test`，本次移到 `.toolchain/scratch/` 保留证据。
+
+### 本轮未验证
+
+- 仍然没有真机：DOCX 翻页、滚动到底进度、横屏视频画面比例、退场动画的观感都只在离屏截图与单测层面验证过。
+- 视频舞台按 `Player.getVideoSize()` + `rotationDegrees` 算，遇到解不出的容器元数据会退回 16:9（`MediaPlayback.DEFAULT_ASPECT`）。

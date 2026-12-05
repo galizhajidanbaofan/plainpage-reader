@@ -53,12 +53,15 @@
 | 外挂字幕（同名 `.srt` / `.vtt` / `.ass`，语言标签识别，可开关） | ✅ | ✅ 通过（含 7 例字幕匹配单测） | 未验证 |
 | 后台播放 / 通知与锁屏控制（MediaSessionService + MediaController） | ✅ | ✅ 通过（编译与单测；服务行为未上设备） | 未验证 |
 | 视频画中画（按返回进小窗） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
+| DOCX 长文翻页（窗口按屏幕实测尺寸算） | ✅ | ✅ 通过（`PageWindowTest` 7 例 + `ReaderWindowTest` 2 例） | 未验证 |
+| 滚动到底进度 100% | ✅ | ✅ 通过（`ScrollChunkMathTest.fractionReachesOneAtEnd`） | 未验证 |
+| 视频等比舞台（不拉伸） | ✅ | ✅ 通过（`MediaPlaybackTest.fittedStage*` 3 例） | 未验证 |
 | 有声书章节目录（MP4 `chpl`、MP3 `ID3 CHAP`；跳章） | ✅ | ✅ 通过（含 9 例章节解析单测 + 1 张截图） | 未验证 |
 | 睡眠定时（15/30/45/60 分循环，到点暂停） | ✅ | ✅ 通过（含 4 例算术单测） | 未验证 |
 | 媒体元数据回写书架（内嵌标题 / 作者，导入时补空字段） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
 | 性能目标（冷启动 <2s、大文件不 ANR） | 未开始 | — | **未测量** |
 
-已实测（2026-12-06）：`assembleDebug` 产出 **20.76 MiB / 21,768,045 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**299 个单元测试全通过（41 个测试类）**（含 23 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、竖屏视频的旋转宽高比与画中画宽高比夹紧）；`lintDebug` **0 errors / 1 warning**（自适应图标目录的 `ObsoleteSdkInt` 误报，已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
+已实测（2026-12-06）：`assembleDebug` 产出 **20.71 MiB / 21,720,384 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**314 个单元测试全通过（43 个测试类）**（含 23 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、竖屏视频的旋转宽高比与画中画宽高比夹紧）；`lintDebug` **0 errors / 1 warning**（自适应图标目录的 `ObsoleteSdkInt` 误报，已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
 
 > **媒体依赖已就位（2026-12-04）**：为「媒体条目」（有声书 / 视频）引入了官方 Media3，实测解析出 10 个 `androidx.media3:*:1.11.1` 模块（Apache-2.0，见 THIRD-PARTY-NOTICES.md）。加上依赖但**还没写媒体功能代码**时，debug APK 从 18,174,461 字节涨到 **21,452,460 字节（20.46 MiB）**，即约 +3.1 MiB；release 走 R8 后增幅会小一些，但「包体已经在 20 MB 一档」这件事要先知道。Media3 会把 `ACCESS_NETWORK_STATE` 合并进来，已用 `tools:node="remove"` 显式移除，合并后只剩 `WAKE_LOCK`（后台播放需要）。
 

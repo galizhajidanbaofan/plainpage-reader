@@ -238,6 +238,32 @@ class ReaderViewModel(
         return hits.mapNotNull { decodePicture(it) }
     }
 
+    /**
+     * 界面量出真实可用尺寸后，把「一屏多少字」告诉这里。
+     *
+     * 为什么必须由界面给：固定字符窗口一旦大于一屏，屏幕外的字就会被 `Text` 裁掉，
+     * 翻页时整段丢失（DOCX 那种 700 字的文档会出现「第一页有字、第二页空白」）。
+     * 窗口变了要重建页序列，但阅读位置（字符偏移）保持不变，所以用户不会跳走。
+     */
+    fun updateWindowChars(chars: Int) {
+        if (chars <= 0) return
+        val paginated = engine as? PaginatedEngine ?: return
+        val current = pager ?: return
+        if (current.windowChars == chars) return
+        val rebuilt = ReaderPager(paginated.charCount, chars)
+        pager = rebuilt
+        slots = PageSlots.build(
+            pageCount = rebuilt.pageCount,
+            windowChars = rebuilt.windowChars,
+            pictures = pictures,
+            startOfPage = rebuilt::startOf,
+        )
+        val target = rebuilt.clampToPage(startChar)
+        startChar = target
+        slotIndex = PageSlots.slotOfPage(slots, rebuilt.pageOf(target))
+        viewModelScope.launch { render() }
+    }
+
     fun nextPage() {
         if (slotIndex >= slots.lastIndex) return
         slotIndex++
@@ -279,9 +305,9 @@ class ReaderViewModel(
      * 为什么要防抖：滚动会连着触发几十次，每次都写一次 Room 既浪费也不必要；
      * 用户停下 300ms 之后写一次，退出时 ViewModel 被清掉之前还会再落一次。
      */
-    fun onScrollPosition(charOffset: Int, charCount: Int) {
+    fun onScrollPosition(charOffset: Int, charCount: Int, atEnd: Boolean = false) {
         val pager = pager ?: return
-        val fraction = ScrollChunkMath.fraction(charOffset, maxOf(charCount, pager.charCount))
+        val fraction = ScrollChunkMath.fraction(charOffset, maxOf(charCount, pager.charCount), atEnd)
         _scrollFraction.value = fraction
         val paginated = engine as? PaginatedEngine ?: return
         pendingSave?.cancel()
@@ -292,10 +318,10 @@ class ReaderViewModel(
     }
 
     /** 退出阅读页时立刻落一次，不等防抖。 */
-    fun flushScrollProgress(charOffset: Int, charCount: Int) {
+    fun flushScrollProgress(charOffset: Int, charCount: Int, atEnd: Boolean = false) {
         val paginated = engine as? PaginatedEngine ?: return
         pendingSave?.cancel()
-        val fraction = ScrollChunkMath.fraction(charOffset, charCount)
+        val fraction = ScrollChunkMath.fraction(charOffset, charCount, atEnd)
         viewModelScope.launch {
             paginated.positionOf(charOffset)?.let { paginated.saveProgress(it, fraction) }
         }

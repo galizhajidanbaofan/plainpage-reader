@@ -62,4 +62,12 @@ class ScrollChunkMathTest {
         assertEquals(1f, ScrollChunkMath.fraction(5_000, 1_000), 0.0001f)
         assertEquals(0f, ScrollChunkMath.fraction(10, 0), 0.0001f)
     }
+
+    /** 滑到底必须报 100%：否则最后一块的起点永远小于全长，看起来像没读完。 */
+    @Test
+    fun fractionReachesOneAtEnd() {
+        assertEquals(0.5f, ScrollChunkMath.fraction(50, 100, atEnd = false), 0f)
+        assertEquals(1f, ScrollChunkMath.fraction(50, 100, atEnd = true), 0f)
+        assertEquals(1f, ScrollChunkMath.fraction(100, 100, atEnd = true), 0f)
+    }
 }

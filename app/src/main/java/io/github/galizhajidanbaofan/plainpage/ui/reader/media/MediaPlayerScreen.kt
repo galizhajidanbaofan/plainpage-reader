@@ -14,14 +14,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,6 +36,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,6 +74,7 @@ import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.ui.format.label
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 
 private val PAGE_MARGIN = 22.dp
@@ -405,13 +411,25 @@ private fun VideoBody(
         // 画面占满控制条之外的全部空间，由播放器自己按视频真实宽高比做 letterbox。
         // 不自己算「按宽高比开一个框」：容器元数据里的尺寸不可靠（竖屏录像常写成
         // 1920×1080 + rotation=90），算错就会把画面缩成中间一条，看着像放不出来。
-        Box(
+        // 画面贴着顶栏排、控制条紧跟在画面下方（照片 App 的排法）；
+        // 不把画面撑到整屏：16:9 的视频在竖屏上撑满会留下大片黑边，控件反而被推到底部。
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
+                .wrapContentHeight(),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            // 舞台按视频真实比例内接：横屏视频横向铺满、上下留白；
+            // 竖屏视频竖向铺满、左右留白。画面本身永远不变形。
+            val stageAspect = state.aspect.takeIf { it > 0f } ?: MediaPlayback.DEFAULT_ASPECT
+            val (stageWidth, stageHeight) =
+                MediaPlayback.fittedStage(maxWidth.value, maxHeight.value, stageAspect)
+            Box(
+                modifier = Modifier
+                    .size(stageWidth.dp, stageHeight.dp)
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
             if (player != null) {
                 PlayerSurface(
                     player = player,
@@ -432,6 +450,7 @@ private fun VideoBody(
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
+            }
         }
         Column(
             modifier = Modifier
@@ -447,6 +466,7 @@ private fun VideoBody(
             SubtitleToggle(state, onToggleSubtitles)
             MediaExtras(state, onOpenChapters, onCycleSleepTimer)
         }
+        Spacer(modifier = Modifier.weight(1f, fill = true))
         Box(modifier = Modifier.height(2.dp).fillMaxWidth().background(tokens.divider))
     }
 }
@@ -566,10 +586,17 @@ private fun MediaControls(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ControlLabel(stringResource(R.string.media_back15)) { onSeekBy(-MediaPlayback.SEEK_STEP_MS) }
-            ControlLabel(
-                text = if (state.isPlaying) stringResource(R.string.media_pause) else stringResource(R.string.media_play),
-                accent = true,
-                onClick = onTogglePlay,
+            Icon(
+                imageVector = if (state.isPlaying) IosIcons.Pause else IosIcons.Play,
+                contentDescription = stringResource(
+                    if (state.isPlaying) R.string.media_pause else R.string.media_play,
+                ),
+                tint = tokens.accent,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .clickable(onClick = onTogglePlay)
+                    .padding(4.dp),
             )
             ControlLabel(stringResource(R.string.media_forward15)) { onSeekBy(MediaPlayback.SEEK_STEP_MS) }
         }

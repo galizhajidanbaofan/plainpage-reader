@@ -57,7 +57,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -67,6 +69,8 @@ import io.github.galizhajidanbaofan.plainpage.ui.ReadingMode
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -100,6 +104,7 @@ fun ReaderScreen(
         loadPictures = viewModel::picturesInChunk,
         onScrollPosition = viewModel::onScrollPosition,
         onFlushScroll = viewModel::flushScrollProgress,
+        onWindowChange = viewModel::updateWindowChars,
         modifier = modifier,
     )
 }
@@ -126,10 +131,16 @@ internal fun ReaderContent(
     scrollFraction: Float = 0f,
     loadChunk: suspend (Int) -> String = { "" },
     loadPictures: suspend (Int) -> List<ReaderPicture> = { emptyList() },
-    onScrollPosition: (Int, Int) -> Unit = { _, _ -> },
-    onFlushScroll: (Int, Int) -> Unit = { _, _ -> },
+    onScrollPosition: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
+    onFlushScroll: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
+    onWindowChange: (Int) -> Unit = {},
 ) {
     var tocOpen by rememberSaveable { mutableStateOf(false) }
+    // 系统返回（手势/按键）也交给导航栈弹出，这样退场动画与应用内返回完全一致，
+    // 而不会被系统当成「关掉 Activity」直接切走。
+    BackHandler(enabled = true) {
+        if (tocOpen) tocOpen = false else onBack()
+    }
     val ready = state as? ReaderUiState.Ready
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val tokens = LocalThemeTokens.current
@@ -145,7 +156,23 @@ internal fun ReaderContent(
                 onOpenToc = { tocOpen = true },
             )
             HorizontalDivider(color = tokens.divider, thickness = 1.dp)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val bodyStyle = ReadingFonts.apply(styles.readingBody, LocalAppearance.current.font)
+                val density = LocalDensity.current
+                val fontDp = with(density) { bodyStyle.fontSize.toDp().value }
+                val lineDp = with(density) {
+                    bodyStyle.lineHeightOrFallback().toDp().value
+                }
+                // 只在翻页模式下量窗口：滚动模式按固定字符块切，与屏幕尺寸无关。
+                val availableWidthDp = maxWidth.value - PAGE_HORIZONTAL * 2
+                val availableHeightDp = maxHeight.value - PAGE_VERTICAL * 2
+                LaunchedEffect(mode, availableWidthDp, availableHeightDp, fontDp, lineDp) {
+                    if (mode == ReadingMode.PAGED) {
+                        onWindowChange(
+                            PageWindow.estimate(availableWidthDp, availableHeightDp, fontDp, lineDp),
+                        )
+                    }
+                }
                 when (state) {
                     ReaderUiState.Loading -> CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
@@ -513,8 +540,8 @@ private fun ScrollBody(
     ready: ReaderUiState.Ready,
     loadChunk: suspend (Int) -> String,
     loadPictures: suspend (Int) -> List<ReaderPicture>,
-    onScrollPosition: (Int, Int) -> Unit,
-    onFlushScroll: (Int, Int) -> Unit,
+    onScrollPosition: (Int, Int, Boolean) -> Unit,
+    onFlushScroll: (Int, Int, Boolean) -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -538,15 +565,19 @@ private fun ScrollBody(
     }
 
     LaunchedEffect(listState, ready.charCount) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .collect { index ->
-                onScrollPosition(ScrollChunkMath.charOffsetOf(index), ready.charCount)
+        snapshotFlow { listState.firstVisibleItemIndex to !listState.canScrollForward }
+            .collect { (index, atEnd) ->
+                onScrollPosition(ScrollChunkMath.charOffsetOf(index), ready.charCount, atEnd)
             }
     }
 
     DisposableEffect(listState, ready.charCount) {
         onDispose {
-            onFlushScroll(ScrollChunkMath.charOffsetOf(listState.firstVisibleItemIndex), ready.charCount)
+            onFlushScroll(
+                ScrollChunkMath.charOffsetOf(listState.firstVisibleItemIndex),
+                ready.charCount,
+                !listState.canScrollForward,
+            )
         }
     }
 
@@ -636,6 +667,14 @@ internal fun Modifier.pageTurnGestures(
         }
     }
 }
+
+/** 正文区的左右/上下内边距，量窗口时要扣掉（与正文 Column 的 padding 保持一致）。 */
+private const val PAGE_HORIZONTAL = 26f
+private const val PAGE_VERTICAL = 24f
+
+/** 行高没设时按 1.6 倍字号估，和 [io.github.galizhajidanbaofan.plainpage.ui.theme.PlainPageTextStyles] 的惯例一致。 */
+private fun TextStyle.lineHeightOrFallback(): androidx.compose.ui.unit.TextUnit =
+    if (lineHeight.isSp) lineHeight else fontSize * 1.6f
 
 @Composable
 internal fun ReaderMessage(text: String, modifier: Modifier = Modifier) {

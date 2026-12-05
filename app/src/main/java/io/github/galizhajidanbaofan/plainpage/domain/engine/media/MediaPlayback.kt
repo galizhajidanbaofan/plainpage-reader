@@ -105,4 +105,29 @@ object MediaPlayback {
         }
         return "$text×"
     }
+
+    /**
+     * 在给定可用区域里求「保持视频宽高比的最大内接矩形」。
+     *
+     * 为什么要自己算：播放器把画面铺满容器时，一遇到与容器比例不同的视频就会拉伸
+     * （横屏视频被压扁、竖屏被拉宽）。让舞台本身贴合视频比例，画面就不会变形，
+     * 多出来的空间交给页面底色，看起来反而干净。
+     */
+    fun fittedStage(
+        containerWidth: Float,
+        containerHeight: Float,
+        aspect: Float,
+    ): Pair<Float, Float> {
+        if (containerWidth <= 0f || containerHeight <= 0f) return 0f to 0f
+        val safeAspect = if (aspect.isFinite() && aspect > 0f) aspect else DEFAULT_ASPECT
+        val byWidth = containerWidth / safeAspect
+        return if (byWidth <= containerHeight) {
+            containerWidth to byWidth
+        } else {
+            containerHeight * safeAspect to containerHeight
+        }
+    }
+
+    /** 比例缺失时的兜底：16:9。 */
+    const val DEFAULT_ASPECT: Float = 16f / 9f
 }

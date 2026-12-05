@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">简页</string>
-    <string name="nav_shelf">书架</string>
+    <string name="nav_shelf">资料</string>
     <string name="nav_recent">最近</string>
     <string name="nav_settings">设置</string>
 
     <string name="shelf_kicker_count">%1$d 本</string>
     <string name="shelf_import_cta">导入第一本书</string>
-    <string name="shelf_empty_title">书架还空着</string>
+    <string name="shelf_empty_title">这里还空着</string>
     <string name="shelf_empty_hint">支持 EPUB / TXT / PDF / DOCX / Markdown / HTML。</string>
     <string name="shelf_import">导入</string>
     <string name="shelf_importing">导入中…</string>
     <string name="shelf_meta">%1$s · %2$s · %3$s</string>
-    <string name="shelf_delete_title">移出书架</string>
-    <string name="shelf_delete_message">确定把《%1$s》移出书架吗？应用私有目录里的副本会一并删除，你原来的文件不受影响。</string>
+    <string name="shelf_delete_title">移出资料</string>
+    <string name="shelf_delete_message">确定把《%1$s》移出资料吗？应用私有目录里的副本会一并删除，你原来的文件不受影响。</string>
 
     <string name="recent_empty_title">还没有阅读记录</string>
     <string name="recent_empty_hint">打开过的书会按最近阅读时间排在这里。</string>
@@ -22,7 +22,7 @@
 
     <string name="action_delete">删除</string>
     <string name="action_cancel">取消</string>
-    <string name="action_back">返回书架</string>
+    <string name="action_back">返回</string>
 
     <string name="import_done">已导入 %1$d 本</string>
     <string name="import_failed">导入失败：%1$s</string>
@@ -49,13 +49,13 @@
     <string name="reader_error_too_large">文件太大，暂时打不开</string>
     <string name="reader_error_unknown">打开失败：未知错误</string>
 
-    <string name="shelf_title">书库</string>
+    <string name="shelf_title">资料</string>
     <string name="settings_about">关于</string>
     <string name="settings_version_label">版本</string>
     <string name="settings_license_label">开源许可</string>
     <string name="settings_license_value">Apache-2.0</string>
     <string name="settings_reading_theme">阅读主题</string>
-    <string name="settings_shelf_layout">书架布局</string>
+    <string name="settings_shelf_layout">资料布局</string>
     <string name="settings_reading_mode">翻页方式</string>
     <string name="settings_font">正文字体</string>
 
