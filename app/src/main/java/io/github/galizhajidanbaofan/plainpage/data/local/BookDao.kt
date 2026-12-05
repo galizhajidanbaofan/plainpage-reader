@@ -49,6 +49,10 @@ interface BookDao {
     @Query("UPDATE books SET readingLocation = :encodedLocation WHERE id = :id")
     suspend fun updateReadingLocation(id: Long, encodedLocation: String?)
 
+    /** 从媒体标签读到的标题/作者回写；null 表示标签里没有这一项，保留原值。 */
+    @Query("UPDATE books SET title = :title, author = :author WHERE id = :id")
+    suspend fun updateMetadata(id: Long, title: String, author: String?)
+
     /** 封面缓存文件位置；null 表示这本书没有封面（TXT/PDF 或抽图失败）。 */
     @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id")
     suspend fun updateCover(id: Long, coverPath: String?)

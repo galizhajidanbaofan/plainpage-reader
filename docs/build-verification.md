@@ -719,3 +719,47 @@ rm -rf app/build/test-results
 - 仍然**没有在真机上播过任何东西**：外挂字幕是否真的出现在画面上、后台播放与锁屏控制、画中画进出动画、通知权限拒绝后的表现，全部待设备验证。
 - ASS 的定位/特效不还原（用 Media3 基础解析，行内 `{\pos}` 之类被忽略）。
 - 1 GB 级别视频拖动、长时间后台播放的功耗未测。
+
+---
+
+## 第十六轮实测（媒体条目 C：章节目录 / 睡眠定时 / 元数据回写，2026-12-05）
+
+### 命令
+
+```bash
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **292 个 / 40 个类 / 0 失败 0 跳过** |
+| lint | **0 errors / 4 warnings**（`GradleDependency`×3、`ObsoleteSdkInt`×1） |
+| APK | **21,713,418 字节（20.71 MiB）** |
+| 合并权限 | `FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`POST_NOTIFICATIONS`、`WAKE_LOCK`；**无 `INTERNET`**、无存储权限 |
+
+### 本轮改动
+
+- `domain/engine/media/MediaChapters.kt`：MP4 系读 `moov/udta/chpl`（`findChpl` 只在 moov/udta/trak 里递归，遇 `mdat` 按 size 跳过，支持 64 位 size 与 size==0 到文件尾；`parseChpl` 先试 1 字节条目数再试 4 字节，version 1 的 raw 值除以 10 000 换算成毫秒）；MP3 读 ID3v2.3/2.4 的 `CHAP` 帧（含扩展头差异与 synchsafe 大小），子帧取 `TIT2`。`isSane()` 要求 ≥2 章、首章从 0 开始、严格递增、标题非空，否则返回空列表。
+- `domain/engine/media/SleepTimer.kt`：档位 15/30/45/60 循环、`label()`、`remainingLabel()`。
+- `MediaPlayerViewModel`：打开时在 IO 线程读章节；`publish()` 里算当前章与定时剩余；到点 `pause()` 并清定时；新增 `seekToChapter()`、`cycleSleepTimer()`；`Ready` 增加 `chapters`/`chapterIndex`/`sleepMinutes`/`sleepRemainingMs`。
+- `MediaPlayerScreen`：新增章节面板（`ModalBottomSheet`，当前章用强调色、右侧起始时间）与「目录 / 定时 · X 分 / 剩余时间」三个文字按钮；控制条上方加一行当前章标题。
+- `BookDao.updateMetadata` + `BookRepository.setMetadata` + `LibraryViewModel.backfillMediaMetadata`：导入媒体时把内嵌标题/作者补进为空的字段（不覆盖用户已有值）。
+- 测试：`MediaChaptersTest`（9 例，自建 chpl 与 ID3 CHAP 二进制）、`SleepTimerTest`（4 例）、截图 `22-media-chapters`。
+
+### 坑表
+
+1. **CHAP 帧的子帧偏移算错 4 字节**：`elementId\0` 之后是 `start(4) + end(4) + startOffset(4) + endOffset(4) = 16` 字节；我先读了 start 却忘了指针没动，随后 `cursor += 12`，子帧头整体错位、`TIT2` 一个都读不到，表现为「章节列表恒为空」而不是抛错。正确写法是读完 start 后 `cursor += 16`。
+2. **测试夹具把时间字段写了两遍**：测试辅助函数 `chapFrame()` 自己又写了一遍 start/end/offset，与 `mp3With()` 里已经写好的 16 字节叠加，导致夹具本身就不是合法 CHAP。教训：造二进制夹具时，字段归属只写在一处（`mp3With` 写时间字段，`tit2Frame` 只写子帧）。
+3. **`MediaPlayback.formatClock` 的参数是毫秒**：`SleepTimer.remainingLabel` 先 `/1000` 再传，30 分钟被显示成「0:01」；凡是「剩余时间」类文案，单位只在最外层换算一次。
+4. **非法档位不能当「循环到头」**：`next()` 里 `index < 0 || index == lastIndex` 一起返回 null，`next(7)` 会变成「关闭」；非法值应回落到第一档。
+5. **`ModalBottomSheet` 需要 `@OptIn(ExperimentalMaterial3Api::class)`**：漏了会以 error 级编译失败（`This material API is experimental`），不是 warning。
+
+### 本轮未验证
+
+- 章节解析只用合成二进制验过；真实 `.m4b`（Audible 导出、ffmpeg 打的 chpl）与带 `CHAP` 的 `.mp3` 尚未实测，章节数量与起点可能因厂商写法不同而失效（目前策略是「不合法就整份丢弃」）。
+- 睡眠定时到点暂停、后台状态下的计时（进程被杀、系统省电限制）未在真机验证。
+- 元数据回写只在导入时跑一次；已有旧条目的补齐依赖下次进书架。
+

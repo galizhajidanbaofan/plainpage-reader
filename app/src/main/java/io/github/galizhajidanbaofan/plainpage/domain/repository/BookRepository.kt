@@ -36,6 +36,9 @@ interface BookRepository {
     /** 保存阅读进度；[location] 为 null 表示清除进度。 */
     suspend fun saveLocation(id: Long, location: ReadingLocation?)
 
+    /** 回写从媒体标签读到的标题与作者（有声书常见「文件名是乱码、标签才是真名」）。 */
+    suspend fun setMetadata(id: Long, title: String, author: String?)
+
     /** 记录封面缓存文件的绝对路径；null 表示没有封面。 */
     suspend fun setCover(id: Long, coverPath: String?)
 }

@@ -17,7 +17,7 @@
 
 ## 状态（务必先读）
 
-**当前：构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画。** 下表是诚实进度。
+**当前：构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画；有声书还能读章节（MP4 `chpl` / MP3 `ID3 CHAP`）做目录跳章、有睡眠定时（15/30/45/60 分，到点暂停），导入时把内嵌的标题与作者回写到书架。** 下表是诚实进度。
 
 | 能力 | 代码 | 构建 | 真机验收 |
 |---|---|---|---|
@@ -52,9 +52,12 @@
 | 外挂字幕（同名 `.srt` / `.vtt` / `.ass`，语言标签识别，可开关） | ✅ | ✅ 通过（含 7 例字幕匹配单测） | 未验证 |
 | 后台播放 / 通知与锁屏控制（MediaSessionService + MediaController） | ✅ | ✅ 通过（编译与单测；服务行为未上设备） | 未验证 |
 | 视频画中画（按返回进小窗） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
+| 有声书章节目录（MP4 `chpl`、MP3 `ID3 CHAP`；跳章） | ✅ | ✅ 通过（含 9 例章节解析单测 + 1 张截图） | 未验证 |
+| 睡眠定时（15/30/45/60 分循环，到点暂停） | ✅ | ✅ 通过（含 4 例算术单测） | 未验证 |
+| 媒体元数据回写书架（内嵌标题 / 作者，导入时补空字段） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
 | 性能目标（冷启动 <2s、大文件不 ANR） | 未开始 | — | **未测量** |
 
-已实测（2026-12-05）：`assembleDebug` 产出 **20.69 MiB / 21,694,979 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**279 个单元测试全通过（38 个测试类）**（含 20 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算）；`lintDebug` **0 errors / 4 warnings**（3 条依赖版本提示、1 条自适应图标目录误报，均为已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
+已实测（2026-12-05）：`assembleDebug` 产出 **20.71 MiB / 21,713,418 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**292 个单元测试全通过（40 个测试类）**（含 20 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算）；`lintDebug` **0 errors / 4 warnings**（3 条依赖版本提示、1 条自适应图标目录误报，均为已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
 
 > **媒体依赖已就位（2026-12-04）**：为「媒体条目」（有声书 / 视频）引入了官方 Media3，实测解析出 10 个 `androidx.media3:*:1.11.1` 模块（Apache-2.0，见 THIRD-PARTY-NOTICES.md）。加上依赖但**还没写媒体功能代码**时，debug APK 从 18,174,461 字节涨到 **21,452,460 字节（20.46 MiB）**，即约 +3.1 MiB；release 走 R8 后增幅会小一些，但「包体已经在 20 MB 一档」这件事要先知道。Media3 会把 `ACCESS_NETWORK_STATE` 合并进来，已用 `tools:node="remove"` 显式移除，合并后只剩 `WAKE_LOCK`（后台播放需要）。
 
@@ -98,7 +101,13 @@
 |---|---|---|---|
 | ![](docs/screenshots/18-media-audio.png) | ![](docs/screenshots/19-media-audio-nocover.png) | ![](docs/screenshots/20-media-video.png) | ![](docs/screenshots/21-media-video-subtitle.png) |
 
+| 有声书 · 章节面板（当前章高亮） |
+|---|
+| ![](docs/screenshots/22-media-chapters.png) |
+
 媒体条目沿用同一套纸黑语言：没有圆形播放按钮、没有图标，只有时间、一条 2dp 进度线和三个文字按钮（−15 秒 / 播放暂停 / +15 秒）；右上角是倍速，点一下循环 0.75→1→1.25→1.5→2。视频把画面放进 16:9 黑框，控制条同一份。
+
+章节面板在「目录」按钮里，章节来自文件内嵌信息（`.m4b/.m4a/.mp4` 的 Nero `chpl`、`.mp3` 的 ID3 `CHAP`）；只有 ≥2 章且首章从 0 开始才显示，否则按钮不出现。睡眠定时在控制条下面点「定时 · 关」，循环 15→30→45→60→关，开着时显示剩余时间，到点自动暂停。
 
 字幕是**外挂同名文件**：同目录下 `片子.mp4` 旁边的 `片子.srt` / `片子.zh_CN.ass` 会被自动找到（按语言标签排序），视频画面下方叠一行白字；发现字幕轨时控制条下面会多一个「字幕 · 开 / 关」的文字开关（默认开）。有声书走 `MediaSessionService`，切后台或锁屏后仍继续播，系统通知与锁屏都能控制；视频页按返回键先进画中画小窗而不是退出。
 
@@ -168,7 +177,7 @@ Repository（Room 存书目与进度，DataStore 存外观设置，文件在私�
 git clone https://github.com/galizhajidanbaofan/plainpage-reader.git
 cd plainpage-reader
 ./gradlew :app:assembleDebug        # 构建 debug APK
-./gradlew :app:testDebugUnitTest    # 单元测试（151 个，含 13 张截图）
+./gradlew :app:testDebugUnitTest    # 单元测试（292 个，含 21 张截图）
 ./gradlew :app:lintDebug            # Lint
 ```
 

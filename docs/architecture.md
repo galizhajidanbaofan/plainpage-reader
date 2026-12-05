@@ -197,6 +197,8 @@ PDF 和 TXT/EPUB 没有共同的可读结构：它没有「字符偏移」，只
 | 播放 | `ui/reader/media/MediaPlayerViewModel.kt` | 持 `MediaController`（连 `MediaPlaybackService` 的 `MediaSession`），挂 listener 更新状态与字幕 cue、500ms ticker 刷新进度、每 5s 落库、`onCleared` 里 flush 并 `release()` controller |
 | 纯算术 | `domain/engine/media/MediaPlayback.kt` | `formatClock`（`m:ss` / `h:mm:ss`）、`clampPosition`、`fraction`、`seekTarget`、`nextSpeed`（0.75→1→1.25→1.5→2→0.75）、`speedLabel` |
 | 会话 | `playback/MediaPlaybackService.kt` | `MediaSessionService` + 自己的 `ExoPlayer`（语音用途 `AudioAttributes`、处理音频焦点与耳机拔出）；切后台/锁屏仍可播，系统通知与锁屏通过会话控制 |
+| 章节 | `domain/engine/media/MediaChapters.kt` | 读内嵌章节：`.m4b/.m4a/.mp4/.mov` 找 `moov/udta/chpl`（Nero，version 1 是 100ns 单位），`.mp3` 找 ID3v2.3/2.4 的 `CHAP` 帧（再取子帧 `TIT2` 当标题）；`isSane()` 要求 ≥2 章、首章 0、严格递增，否则整份丢弃（宁可不显示也不显示错目录） |
+| 定时 | `domain/engine/media/SleepTimer.kt` | 纯算术：档位 15/30/45/60 分循环、按钮文案、剩余时间；到点由 ViewModel ticker 里 `pause()` 并清状态，不做音量淡出（会和用户手动调音量打架） |
 | 字幕 | `domain/engine/media/SubtitleSidecar.kt` | 同目录同名（或 `名字.语言标签`）的 `.srt` / `.vtt` / `.ass` / `.ssa`，识别语言标签并排序；只认语言标签形状，`名字.spoiler.srt` 这种不会被误挂 |
 | 元数据 | `data/media/MediaMetadataReader.kt` | `MediaMetadataRetriever` 取标题/艺人/时长，视频取第一帧、音频取内嵌图当封面；损坏容器一律静默返回 null |
 | 界面 | `ui/reader/media/MediaPlayerScreen.kt` | 音频：封面 + 时间 + 2dp 进度线 + 「−15 秒 / 播放暂停 / +15 秒」；视频：`PlayerSurface` 放进 16:9 黑框，同一套控制条 |

@@ -3,6 +3,7 @@ package io.github.galizhajidanbaofan.plainpage.ui.reader.media
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -20,13 +21,17 @@ import androidx.media3.session.SessionToken
 import io.github.galizhajidanbaofan.plainpage.data.cover.CoverStore
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapters
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaPlayback
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.SleepTimer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.SubtitleSidecar
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
 import io.github.galizhajidanbaofan.plainpage.playback.MediaPlaybackService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** 媒体播放页状态。 */
@@ -59,6 +65,14 @@ sealed interface MediaUiState {
         /** 是否有可用字幕轨（外挂或内嵌）；没有就不显示字幕开关。 */
         val hasSubtitles: Boolean = false,
         val subtitlesEnabled: Boolean = true,
+        /** 章节表；读不出来就是空列表，UI 不显示「目录」。 */
+        val chapters: List<MediaChapter> = emptyList(),
+        /** 当前所在章（0 基），没有章节为 -1。 */
+        val chapterIndex: Int = -1,
+        /** 睡眠定时（分钟）；null = 关闭。 */
+        val sleepMinutes: Int? = null,
+        /** 睡眠定时剩余毫秒；没设定时为 0。 */
+        val sleepRemainingMs: Long = 0L,
     ) : MediaUiState {
 
         val fraction: Float get() = MediaPlayback.fraction(positionMs, durationMs)
@@ -94,6 +108,9 @@ class MediaPlayerViewModel(
     private var speed = 1.0f
     private var subtitlesEnabled = true
     private var subtitleText: String? = null
+    private var chapters: List<MediaChapter> = emptyList()
+    private var sleepMinutes: Int? = null
+    private var sleepEndsAtMs: Long? = null
     private var ticker: Job? = null
 
     init {
@@ -119,6 +136,7 @@ class MediaPlayerViewModel(
         }
 
         viewModelScope.launch { ensureCover(book, kind) }
+        chapters = withContext(Dispatchers.IO) { MediaChapters.read(file) }
 
         val sidecars = SubtitleSidecar.findFor(file)
         val mediaItem = buildMediaItem(file, sidecars.map { it.file }, book)
@@ -242,6 +260,7 @@ class MediaPlayerViewModel(
             COVER_ASPECT
         }
         val hasSubtitles = created.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
+        val remaining = sleepEndsAtMs?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) } ?: 0L
         _state.value = MediaUiState.Ready(
             kind = kind,
             title = book.title,
@@ -255,6 +274,10 @@ class MediaPlayerViewModel(
             subtitle = subtitleText.takeIf { subtitlesEnabled },
             hasSubtitles = hasSubtitles,
             subtitlesEnabled = subtitlesEnabled,
+            chapters = chapters,
+            chapterIndex = MediaChapters.indexAt(chapters, position),
+            sleepMinutes = sleepMinutes,
+            sleepRemainingMs = remaining,
         )
     }
 
@@ -266,6 +289,13 @@ class MediaPlayerViewModel(
                 if (controller == null) break
                 publish(created, book, kind)
                 if (created.isPlaying) maybeSave(created.currentPosition)
+                val endsAt = sleepEndsAtMs
+                if (endsAt != null && SystemClock.elapsedRealtime() >= endsAt) {
+                    sleepEndsAtMs = null
+                    sleepMinutes = null
+                    if (created.isPlaying) created.pause()
+                    publish(created, book, kind)
+                }
             }
         }
     }
@@ -285,6 +315,29 @@ class MediaPlayerViewModel(
     fun seekBy(deltaMs: Long) {
         val created = controller ?: return
         seekTo(MediaPlayback.seekTarget(created.currentPosition, deltaMs, durationMs))
+    }
+
+    /** 跳到第 [index] 章（0 基）；越界忽略。 */
+    fun seekToChapter(index: Int) {
+        val chapter = chapters.getOrNull(index) ?: return
+        seekTo(if (index == 0) 0L else chapter.startMs)
+    }
+
+    /**
+     * 睡眠定时：关 → 15 → 30 → 45 → 60 → 关。
+     * 到点由 ticker 暂停并清掉定时；切章节/快进不影响它，用户改主意再点一次即可。
+     */
+    fun cycleSleepTimer() {
+        sleepMinutes = SleepTimer.next(sleepMinutes)
+        sleepEndsAtMs = sleepMinutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+        val current = _state.value
+        if (current is MediaUiState.Ready) {
+            _state.value = current.copy(
+                sleepMinutes = sleepMinutes,
+                sleepRemainingMs = sleepEndsAtMs?.let { (it - SystemClock.elapsedRealtime()).coerceAtLeast(0L) }
+                    ?: 0L,
+            )
+        }
     }
 
     fun cycleSpeed() {

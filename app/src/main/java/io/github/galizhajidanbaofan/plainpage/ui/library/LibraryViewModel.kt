@@ -10,6 +10,7 @@ import io.github.galizhajidanbaofan.plainpage.data.cover.CoverStore
 import io.github.galizhajidanbaofan.plainpage.data.importing.BookImporter
 import io.github.galizhajidanbaofan.plainpage.data.importing.ImportRejection
 import io.github.galizhajidanbaofan.plainpage.data.importing.ImportResult
+import io.github.galizhajidanbaofan.plainpage.data.media.MediaMetadataReader
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
@@ -119,6 +120,7 @@ class LibraryViewModel(
      */
     private suspend fun storeCover(bookId: Long, book: Book) {
         val file = File(book.localPath)
+        if (book.format.isMedia) backfillMediaMetadata(bookId, book, file)
         val coverPath = when {
             book.format == BookFormat.EPUB -> coverStore.extractFromEpub(file)
             // 媒体封面：音频取内嵌图，视频抽第一帧
@@ -127,6 +129,21 @@ class LibraryViewModel(
             else -> null
         } ?: return
         bookRepository.setCover(bookId, coverPath)
+    }
+
+    /**
+     * 有声书的文件名常是「01 - 第一章.mp3」这种，真正的书名在标签里。
+     * 只有标签值非空且与当前值不同才写库，避免每本书都白写一次。
+     */
+    private suspend fun backfillMediaMetadata(bookId: Long, book: Book, file: File) {
+        if (!file.isFile) return
+        val metadata = MediaMetadataReader.read(file)
+        val title = metadata.title?.trim()?.takeIf { it.isNotEmpty() }
+        val author = metadata.artist?.trim()?.takeIf { it.isNotEmpty() }
+        val newTitle = title ?: book.title
+        val newAuthor = author ?: book.author
+        if (newTitle == book.title && newAuthor == book.author) return
+        bookRepository.setMetadata(bookId, newTitle, newAuthor)
     }
 
     /**

@@ -35,5 +35,8 @@ class RoomBookRepository(private val dao: BookDao) : BookRepository {
     override suspend fun saveLocation(id: Long, location: ReadingLocation?) =
         dao.updateReadingLocation(id, location?.let(ReadingLocationCodec::encode))
 
+    override suspend fun setMetadata(id: Long, title: String, author: String?) =
+        dao.updateMetadata(id, title, author)
+
     override suspend fun setCover(id: Long, coverPath: String?) = dao.updateCover(id, coverPath)
 }

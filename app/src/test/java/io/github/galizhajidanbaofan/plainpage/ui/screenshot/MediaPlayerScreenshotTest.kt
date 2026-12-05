@@ -62,6 +62,7 @@ class MediaPlayerScreenshotTest {
         cover: Bitmap?,
         name: String,
         tokens: io.github.galizhajidanbaofan.plainpage.ui.theme.ThemeTokens = ThemeTokensCatalog.Light,
+        chaptersOpen: Boolean = false,
     ) {
         compose.setContent {
             PlainPageTheme(tokens = tokens) {
@@ -78,6 +79,9 @@ class MediaPlayerScreenshotTest {
                         onSeekBy = {},
                         onCycleSpeed = {},
                         onToggleSubtitles = {},
+                        onChapter = {},
+                        onCycleSleepTimer = {},
+                        chaptersInitiallyOpen = chaptersOpen,
                     )
                 }
             }
@@ -120,6 +124,36 @@ class MediaPlayerScreenshotTest {
             ),
             cover = null,
             name = "19-media-audio-nocover",
+        )
+    }
+
+    @Test
+    fun audioPlayerChapters() {
+        render(
+            state = MediaUiState.Ready(
+                kind = MediaKind.AUDIO,
+                title = "冬夜札记 · 有声版",
+                author = "朗读：林闽",
+                coverPath = null,
+                durationMs = 8_412_000L,
+                positionMs = 2_149_000L,
+                isPlaying = true,
+                speed = 1.0f,
+                aspect = 1f,
+                chapters = listOf(
+                    io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter(0L, "序 · 雪落之前"),
+                    io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter(1_260_000L, "第一章 雪夜"),
+                    io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter(2_040_000L, "第二章 旧书摊"),
+                    io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter(4_980_000L, "第三章 收音机"),
+                    io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter(7_200_000L, "尾声"),
+                ),
+                chapterIndex = 2,
+                sleepMinutes = 30,
+                sleepRemainingMs = 1_528_000L,
+            ),
+            cover = null,
+            name = "22-media-chapters",
+            chaptersOpen = true,
         )
     }
 

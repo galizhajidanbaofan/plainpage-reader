@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,16 +21,25 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,7 +62,9 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaChapter
 import io.github.galizhajidanbaofan.plainpage.domain.engine.media.MediaPlayback
+import io.github.galizhajidanbaofan.plainpage.domain.engine.media.SleepTimer
 import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.ui.shelf.label
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
@@ -106,6 +119,8 @@ fun MediaPlayerScreen(
         onSeekBy = viewModel::seekBy,
         onCycleSpeed = viewModel::cycleSpeed,
         onToggleSubtitles = viewModel::toggleSubtitles,
+        onChapter = viewModel::seekToChapter,
+        onCycleSleepTimer = viewModel::cycleSleepTimer,
         modifier = modifier,
     )
 }
@@ -114,6 +129,7 @@ fun MediaPlayerScreen(
  * 纯展示层：不建播放器、不读数据库，只吃一个状态。
  * 截图测试与 UI 测试都直接调它，不需要真的解码音频。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaPlayerContent(
     state: MediaUiState,
@@ -125,10 +141,16 @@ fun MediaPlayerContent(
     onSeekBy: (Long) -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleSubtitles: () -> Unit,
+    onChapter: (Int) -> Unit,
+    onCycleSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 仅供预览/截图：直接展开目录面板。运行时永远从关闭开始。 */
+    chaptersInitiallyOpen: Boolean = false,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var chaptersOpen by rememberSaveable { mutableStateOf(chaptersInitiallyOpen) }
 
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -143,9 +165,94 @@ fun MediaPlayerContent(
                 is MediaUiState.Failed -> CenteredMessage(state.reason.message())
                 is MediaUiState.Ready -> {
                     if (state.kind == MediaKind.VIDEO) {
-                        VideoBody(state, player, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles)
+                        VideoBody(
+                            state, player, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles,
+                            onOpenChapters = { chaptersOpen = true },
+                            onCycleSleepTimer = onCycleSleepTimer,
+                        )
                     } else {
-                        AudioBody(state, cover, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles)
+                        AudioBody(
+                            state, cover, onTogglePlay, onSeekTo, onSeekBy, onToggleSubtitles,
+                            onOpenChapters = { chaptersOpen = true },
+                            onCycleSleepTimer = onCycleSleepTimer,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (chaptersOpen) {
+        val chapters = (state as? MediaUiState.Ready)?.chapters.orEmpty()
+        ModalBottomSheet(
+            onDismissRequest = { chaptersOpen = false },
+            sheetState = sheetState,
+            containerColor = tokens.paper,
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.reader_toc),
+                        style = styles.tocTitle,
+                        color = tokens.textPrimary,
+                    )
+                    Spacer(modifier = Modifier.size(10.dp))
+                    Text(
+                        text = stringResource(R.string.reader_kicker_chapters, chapters.size),
+                        style = styles.kicker,
+                        color = tokens.textSecondary,
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = PAGE_MARGIN),
+                    color = tokens.divider,
+                    thickness = 1.dp,
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                ) {
+                    itemsIndexed(items = chapters, key = { index, _ -> index }) { index, chapter ->
+                        val current = (state as? MediaUiState.Ready)?.chapterIndex == index
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        chaptersOpen = false
+                                        onChapter(index)
+                                    }
+                                    .padding(horizontal = PAGE_MARGIN, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = chapter.title,
+                                    style = styles.tocChapter,
+                                    color = if (current) tokens.accent else tokens.textPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = MediaPlayback.formatClock(chapter.startMs),
+                                    style = styles.tocPage,
+                                    color = tokens.textSecondary,
+                                    modifier = Modifier.padding(start = 12.dp),
+                                )
+                            }
+                            if (index != chapters.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = PAGE_MARGIN),
+                                    color = tokens.divider,
+                                    thickness = 1.dp,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -220,6 +327,8 @@ private fun AudioBody(
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
     onToggleSubtitles: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onCycleSleepTimer: () -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -279,6 +388,7 @@ private fun AudioBody(
             onSeekBy = onSeekBy,
         )
         SubtitleToggle(state, onToggleSubtitles)
+        MediaExtras(state, onOpenChapters, onCycleSleepTimer)
     }
 }
 
@@ -291,6 +401,8 @@ private fun VideoBody(
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
     onToggleSubtitles: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onCycleSleepTimer: () -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -346,9 +458,54 @@ private fun VideoBody(
                 onSeekBy = onSeekBy,
             )
             SubtitleToggle(state, onToggleSubtitles)
+            MediaExtras(state, onOpenChapters, onCycleSleepTimer)
         }
         Spacer(modifier = Modifier.weight(1f))
         Box(modifier = Modifier.height(2.dp).fillMaxWidth().background(tokens.divider))
+    }
+}
+
+/**
+ * 控制条下面的一行「附加功能」：目录（有章节才出现）与睡眠定时。
+ * 和字幕开关放在一起，都是文字按钮，没有图标。
+ */
+@Composable
+private fun MediaExtras(
+    state: MediaUiState.Ready,
+    onOpenChapters: () -> Unit,
+    onCycleSleepTimer: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (state.chapters.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.reader_toc),
+                style = styles.meta,
+                color = tokens.accent,
+                modifier = Modifier.pointerInput(Unit) { detectTapGestures { onOpenChapters() } },
+            )
+        }
+        Text(
+            text = SleepTimer.label(state.sleepMinutes),
+            style = styles.meta,
+            color = if (state.sleepMinutes != null) tokens.accent else tokens.textSecondary,
+            modifier = Modifier.pointerInput(Unit) { detectTapGestures { onCycleSleepTimer() } },
+        )
+        if (state.sleepMinutes != null && state.sleepRemainingMs > 0L) {
+            Text(
+                text = SleepTimer.remainingLabel(state.sleepRemainingMs),
+                style = styles.meta,
+                color = tokens.textSecondary,
+            )
+        }
     }
 }
 
@@ -391,6 +548,17 @@ private fun MediaControls(
     val density = LocalDensity.current
 
     Column(modifier = Modifier.fillMaxWidth()) {
+        val chapter = state.chapters.getOrNull(state.chapterIndex)
+        if (chapter != null) {
+            Text(
+                text =chapter.title,
+                style = styles.kicker,
+                color = tokens.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
         Text(
             text = stringResource(
                 R.string.media_time_of,
