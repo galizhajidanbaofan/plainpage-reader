@@ -31,13 +31,15 @@ data class AppearanceState(
     val shelfLayout: ShelfLayout = ShelfLayout.LIST,
     val readingMode: ReadingMode = ReadingMode.PAGED,
     val font: ReadingFont = ReadingFont.SYSTEM,
+    /** 玻璃效果：导航栏/标签栏用半透明材质（不是真的背景模糊，见 docs/design-system.md）。 */
+    val glass: Boolean = false,
 )
 
 val LocalAppearance = staticCompositionLocalOf { AppearanceState() }
 
 /** 让外观状态在进程被回收后仍能恢复（UI 切换不该因为旋转/后台而被重置）。 */
 val AppearanceSaver: Saver<AppearanceState, Any> = listSaver(
-    save = { listOf(it.theme.name, it.shelfLayout.name, it.readingMode.name, it.font.name) },
+    save = { listOf(it.theme.name, it.shelfLayout.name, it.readingMode.name, it.font.name, it.glass.toString()) },
     restore = { saved ->
         // 用 getOrNull 而不是下标：以后加字段时，旧进程留下的存档也能救回来，不必崩一次。
         AppearanceState(
@@ -49,6 +51,7 @@ val AppearanceSaver: Saver<AppearanceState, Any> = listSaver(
                 ?: ReadingMode.PAGED,
             font = saved.getOrNull(3)?.toString()?.let { runCatching { ReadingFont.valueOf(it) }.getOrNull() }
                 ?: ReadingFont.SYSTEM,
+            glass = saved.getOrNull(4)?.toString()?.toBooleanStrictOrNull() ?: false,
         )
     },
 )

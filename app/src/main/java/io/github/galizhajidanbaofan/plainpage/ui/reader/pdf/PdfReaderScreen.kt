@@ -84,6 +84,8 @@ fun PdfReaderScreen(
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scrollFraction by viewModel.scrollFraction.collectAsStateWithLifecycle()
+    // 和文本阅读页一致：系统返回/侧滑返回走导航栈弹出，才会有同一套滑出转场。
+    androidx.activity.compose.BackHandler { onBack() }
     PdfReaderContent(
         state = state,
         mode = LocalAppearance.current.readingMode,

@@ -42,6 +42,15 @@ object ScrollChunkMath {
      * [atEnd] 表示列表已经滚到底：此时必须给 100%，而不是「最后一块的起点 / 全文长度」——
      * 最后一块的起点永远小于全长，用户滑到最底却看到 92%，会以为没读完。
      */
+    /**
+     * 翻页模式的进度：最后一屏直接算 100%。
+     *
+     * 末屏的起点永远小于全文长度，按起点除会停在一个不到 1 的值（如 87%），
+     * 读者已经看到最后一页了却显示没读完——所以这里显式收口。
+     */
+    fun pageFraction(fraction: Float, isLastPage: Boolean): Float =
+        if (isLastPage) 1f else fraction.coerceIn(0f, 1f)
+
     fun fraction(charOffset: Int, charCount: Int, atEnd: Boolean = false): Float {
         if (charCount <= 0) return 0f
         if (atEnd) return 1f

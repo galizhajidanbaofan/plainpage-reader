@@ -76,3 +76,17 @@
 - **没有用 Material3 的 `TopAppBar` / `NavigationBar`**：它们的默认高度、阴影与图标槽位都和 iOS 语法冲突，自己用 `Row` + `Text` 拼更省事、也更好看。
 - **自适应图标目录仍带 `-v26`**：`mipmap-anydpi`（无版本限定）会让 AAPT 找不到 `mipmap/ic_launcher`，所以保留 `mipmap-anydpi-v26`，lint 的 `ObsoleteSdkInt` 是已知误报。
 - **`font_deng`（等线）在离屏截图里回落成默认字**：Robolectric 里没有等线字体，真机上走系统 `sans-serif` 的等线近似族。
+
+## 玻璃效果（可开关）
+
+设置 → 界面 → 玻璃效果。开启后导航栏与标签栏换成 iOS 的材质观感：
+
+- 底色由 `surface` 换成 `card.copy(alpha = 0.76f)`，叠一层 0.5dp 发丝边框与 6dp 上投影，视觉上「浮」在纸面上；
+- 关掉就回到实心 `surface`，行为一样、只是材质不同；
+- 状态存在 `AppearanceState.glass`，和主题/字体同一套保存机制（`AppearanceSaver`）。
+
+**它不做什么**：Compose 没有把「背后内容」模糊掉的公共 API（`Modifier.blur` 只模糊自己的内容），真做背景模糊需要截屏 + `RenderEffect`，功耗和掉帧都不划算。所以这是「半透明材质」，不是 iOS 那种实时背景模糊——文案里也照实写了。要做真模糊，得后续单独评估（Android 12+ 可考虑 `RenderNode` 离屏渲染，低版本没有等价能力）。
+
+## 图标
+
+白蓝配色：`ic_launcher_background` 纯白（`#FFFFFF`）、前景 `ic_launcher_foreground.xml` 用 `#1D6FE8` 的书封 + 白色书脊与字行；启动底色 `launch_background` 用 `#EEF4FF`。预览见 `docs/screenshots/28-app-icon.png`（圆角与圆形各一张，模拟启动器裁剪）。

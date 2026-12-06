@@ -183,7 +183,11 @@ class ReaderViewModel(
         }
         startChar = anchor
         val chapter = chapters.lastOrNull { it.charStart <= anchor } ?: chapters.firstOrNull()
-        val fraction = activePager.fraction(anchor)
+        // 已经是最后一屏：进度必须显示 100%，否则读者永远差最后一点（末屏起点 < 全文长度）。
+        val fraction = ScrollChunkMath.pageFraction(
+            fraction = activePager.fraction(anchor),
+            isLastPage = slotIndex >= slots.lastIndex,
+        )
         paginated.positionOf(anchor)?.let { location ->
             paginated.saveProgress(location, fraction)
         }

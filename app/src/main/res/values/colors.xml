@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launch_background">#F4ECD8</color>
-    <color name="ic_launcher_background">#F4ECD8</color>
+    <!-- 白蓝启动/图标底色 -->
+    <color name="launch_background">#EEF4FF</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

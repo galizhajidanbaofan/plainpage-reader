@@ -1,6 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,12 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 
@@ -208,6 +211,23 @@ fun IosLargeTitleHeader(
     }
 }
 
+/**
+ * 玻璃材质（iOS 的 "ultraThinMaterial" 观感）。
+ *
+ * 说明：Compose 没有把「背后内容」模糊掉的公共 API（`Modifier.blur` 模糊的是自己的内容），
+ * 真做背景模糊要截屏 + RenderEffect，代价和掉帧不值得。这里用「半透明白卡 + 发丝边框」实现
+ * 材质观感：内容从它下面经过时能隐约透出来，视觉上就是 iOS 那层玻璃。
+ */
+@Composable
+private fun Modifier.glassMaterial(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val tokens = LocalThemeTokens.current
+    return this
+        .shadow(elevation = 6.dp)
+        .background(tokens.card.copy(alpha = 0.76f))
+        .border(0.5.dp, tokens.divider.copy(alpha = 0.55f))
+}
+
 /** 页内导航栏：44dp 高、左侧返回、居中标题、右侧动作，底部一条发丝线。 */
 @Composable
 fun IosNavBar(
@@ -220,7 +240,12 @@ fun IosNavBar(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    Column(modifier = modifier.fillMaxWidth().background(tokens.surface)) {
+    val glass = LocalAppearance.current.glass
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (glass) Modifier.glassMaterial(true) else Modifier.background(tokens.surface)),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -405,7 +430,13 @@ fun IosTabBar(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    Column(modifier = modifier.fillMaxWidth().background(tokens.surface).navigationBarsPadding()) {
+    val glass = LocalAppearance.current.glass
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (glass) Modifier.glassMaterial(true) else Modifier.background(tokens.surface))
+            .navigationBarsPadding(),
+    ) {
         HorizontalDivider(color = tokens.divider, thickness = 0.5.dp)
         Row(
             modifier = Modifier

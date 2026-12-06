@@ -1,14 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  白蓝配色：白色底 + 蓝色书封 + 白色书脊与字行。
+  所有元素都落在 108dp 视口中央约 64dp 的安全区内，被启动器裁成圆角/圆形都不会切到内容。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 一页纸 + 一道书脊 -->
+    <!-- 书封 -->
     <path
-        android:fillColor="#8C5A2B"
-        android:pathData="M30,28h44a6,6 0,0 1,6 6v40a6,6 0,0 1,-6 6H30a6,6 0,0 1,-6 -6V34a6,6 0,0 1,6 -6z" />
+        android:fillColor="#1D6FE8"
+        android:pathData="M28,26h52a12,12 0,0 1,12 12v32a12,12 0,0 1,-12 12H28a12,12 0,0 1,-12 -12V38a12,12 0,0 1,12 -12z" />
+    <!-- 书脊：白色竖条 -->
     <path
-        android:fillColor="#F4ECD8"
-        android:pathData="M34,34h36v8H34z M34,48h36v4H34z M34,56h36v4H34z M34,64h24v4H34z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,30h4v48h-4z" />
+    <!-- 字行 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,38h30v5H50z M50,50h30v4H50z M50,60h30v4H50z M50,70h18v4H50z" />
 </vector>

@@ -243,4 +243,53 @@ class ShelfScreenshotTest {
         canvas.drawRect(68f, 96f, width - 68f, 99f, rule)
         return bitmap
     }
+
+    /**
+     * 玻璃效果外壳：标签栏切到半透明材质。只是材质层的变化，
+     * 所以和 [appShell] 摆同一份数据，方便左右对比。
+     */
+    @Test
+    fun appShellGlass() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance provides
+                    io.github.galizhajidanbaofan.plainpage.ui.AppearanceState(glass = true),
+            ) {
+                PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                    androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+                        ShelfScreen(
+                            layout = ShelfLayout.LIST,
+                            books = books,
+                            loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                            importing = false,
+                            onImport = {},
+                            onOpen = {},
+                            onDelete = {},
+                            modifier = Modifier.weight(1f),
+                        )
+                        io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar(
+                            tabs = listOf(
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "资料",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Books,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "最近",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Clock,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "设置",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Sliders,
+                                ),
+                            ),
+                            selectedIndex = 0,
+                            onSelect = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/27-ios-shell-glass.png")
+    }
 }

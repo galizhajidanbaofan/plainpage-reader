@@ -70,4 +70,17 @@ class ScrollChunkMathTest {
         assertEquals(1f, ScrollChunkMath.fraction(50, 100, atEnd = true), 0f)
         assertEquals(1f, ScrollChunkMath.fraction(100, 100, atEnd = true), 0f)
     }
+
+    @Test
+    fun lastPageReportsHundredPercent() {
+        // 末屏起点 620/700 = 0.885，但读者已经在最后一页，进度必须显示 100%。
+        assertEquals(1f, ScrollChunkMath.pageFraction(0.885f, isLastPage = true), 0.0001f)
+    }
+
+    @Test
+    fun middlePageKeepsItsFraction() {
+        assertEquals(0.5f, ScrollChunkMath.pageFraction(0.5f, isLastPage = false), 0.0001f)
+        assertEquals(0f, ScrollChunkMath.pageFraction(-1f, isLastPage = false), 0.0001f)
+        assertEquals(1f, ScrollChunkMath.pageFraction(1.4f, isLastPage = false), 0.0001f)
+    }
 }

@@ -27,6 +27,7 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.IosListCard
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosRow
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosSectionHeader
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosSegmentedControl
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosSwitch
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingTheme
@@ -105,6 +106,20 @@ fun SettingsScreen(
                     onAppearanceChange(appearance.copy(shelfLayout = ShelfLayout.entries[index]))
                 },
             )
+
+            IosSectionHeader(text = stringResource(R.string.settings_interface))
+            IosListCard {
+                IosRow(
+                    title = stringResource(R.string.settings_glass),
+                    subtitle = stringResource(R.string.settings_glass_note),
+                    trailing = {
+                        IosSwitch(
+                            checked = appearance.glass,
+                            onCheckedChange = { onAppearanceChange(appearance.copy(glass = it)) },
+                        )
+                    },
+                )
+            }
 
             IosSectionHeader(text = stringResource(R.string.settings_about))
             IosListCard {

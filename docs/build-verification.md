@@ -892,3 +892,37 @@ JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=$WS/.toolchain/tmp \
 
 - 仍然没有真机：DOCX 翻页、滚动到底进度、横屏视频画面比例、退场动画的观感都只在离屏截图与单测层面验证过。
 - 视频舞台按 `Player.getVideoSize()` + `rotationDegrees` 算，遇到解不出的容器元数据会退回 16:9（`MediaPlayback.DEFAULT_ASPECT`）。
+
+---
+
+## 第二十轮实测（翻页 100% / 玻璃效果 / PDF 返回手势 / 视频画中画 / 白蓝图标，2026-12-06）
+
+### 结果
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **318 个 / 44 个类 / 0 失败**（`ScrollChunkMathTest` 新增 `lastPageReportsHundredPercent`、`middlePageKeepsItsFraction`） |
+| lint | **0 errors / 1 warning** |
+| APK | **21,705,613 字节（20.70 MiB）** |
+| 截图 | 27-ios-shell-glass（玻璃外壳）、28-app-icon（图标圆角/圆形两种裁剪） |
+
+### 改了什么
+
+1. **左右翻页最后一页进度不是 100%**：`ScrollChunkMath.pageFraction(fraction, isLastPage)` 收口——末屏直接 1f。末屏起点永远小于全文长度，按起点除最多到 87% 这种值，读者明明看完了却显示没读完。
+2. **玻璃效果**：`AppearanceState.glass`（默认关）+ 设置→界面开关；`IosNavBar`/`IosTabBar` 开启时改用 `glassMaterial()`：`card.copy(alpha = 0.76f)` + 0.5dp 发丝边 + 6dp 投影。
+3. **PDF 页返回手势不生效**：`PdfReaderScreen` 之前没有 `BackHandler`，系统返回直接弹导航栈、绕过了统一转场；补 `BackHandler { onBack() }` 后与文本阅读页一致。
+4. **视频返回手势 / 切桌面画中画**：新增 `ui/reader/media/PictureInPicture.kt`（`Context.findActivity()` 顺 `baseContext` 挖 Activity——`LocalContext` 常是 `ContextThemeWrapper`，直接 `as Activity` 会失败且静默不生效；`setAutoEnterEnabled(true)` 在 API 31+ 让系统在手势回桌面时自接管小窗）；`MainActivity.onUserLeaveHint()` 转发给 `AppLeaveHooks`，视频页订阅后在「离开应用」时进画中画。
+5. **白蓝图标**：`ic_launcher_background` → `#FFFFFF`，前景重画为蓝色书封 + 白色书脊与字行，`launch_background` → `#EEF4FF`。
+
+### 坑表
+
+1. **`androidx.activity.OnUserLeaveHintProvider` 在本项目依赖版本里不存在**（编译期 `Unresolved reference`），只能用 `Activity.onUserLeaveHint()` + 自己的监听表转发。
+2. **`LocalContext` 不一定是 Activity**：`context is Activity` 判假时 `BackHandler` 会以 `enabled=false` 静默失效，看起来就是「返回键还有效、手势返回没反应」。统一用 `findActivity()` 解包。
+3. **`newline=''` + CRLF 的坑重复踩**：Python 直接 `open(...).read()` 后 `replace('...\n...')` 匹配不到，因为行尾是 `\r\n`；先 `replace('\r\n','\n')` 再改，写回用 `newline='\n'`。
+4. **图标矢量里的相对弧命令很容易画歪**：`a10,10 0 0 1,10 -10` 少个空格会被解析成别的参数；重画时先用「矩形 + 竖条」这种最稳的命令，再确认预览图没有残弧。
+
+### 本轮未验证
+
+- 玻璃效果的观感、以及「内容是否从栏下滚过」都没在真机上看过；目前标签栏与内容仍是上下排布（没有真正叠上去），所以玻璃看起来偏「半透明白条」而不是 iOS 那种内容透视。
+- 视频画中画的自动进入依赖系统版本与厂商策略，只能在设备上确认。
+- 白蓝图标在启动器里的实际裁剪（圆角/圆形/主题图标）未验证。

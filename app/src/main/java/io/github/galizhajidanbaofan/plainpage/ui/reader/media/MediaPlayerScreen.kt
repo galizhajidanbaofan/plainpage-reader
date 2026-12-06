@@ -39,6 +39,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -392,19 +395,22 @@ private fun VideoBody(
     val styles = LocalTextStyles.current
     val context = LocalContext.current
 
-    // 视频页按返回键先进画中画（有画面时才有意义），再按一次才退出。
+    // 返回键与返回手势走同一条路：视频先进画中画（不影响播放），再按一次才退出阅读页。
     BackHandler(enabled = canEnterPictureInPicture(context)) {
-        val activity = context as Activity
-        val pip = MediaPlayback.pipAspect(state.aspect)
-        val rational = if (pip >= 1f) {
-            android.util.Rational((pip * 100).roundToInt(), 100)
+        enterPictureInPicture(context, state.aspect)
+    }
+
+    // 用户把应用切到桌面/后台（手势上滑回主屏、按 Home）时自动进画中画：
+    // 「离开应用」不等于「结束播放」，视频应该继续在小窗里走。
+    val latestAspect by rememberUpdatedState(state.aspect)
+    val isVideo = state.kind == MediaKind.VIDEO
+    DisposableEffect(context, isVideo) {
+        if (!isVideo) {
+            onDispose { }
         } else {
-            android.util.Rational(100, (100 / pip).roundToInt())
+            val handle = AppLeaveHooks.add { enterPictureInPicture(context, latestAspect) }
+            onDispose { handle.close() }
         }
-        val params = PictureInPictureParams.Builder()
-            .setAspectRatio(rational)
-            .build()
-        runCatching { activity.enterPictureInPictureMode(params) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -537,10 +543,6 @@ private fun SubtitleToggle(
             .pointerInput(Unit) { detectTapGestures { onToggleSubtitles() } },
     )
 }
-
-private fun canEnterPictureInPicture(context: android.content.Context): Boolean =
-    context is Activity &&
-        context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
 @Composable
 private fun MediaControls(
