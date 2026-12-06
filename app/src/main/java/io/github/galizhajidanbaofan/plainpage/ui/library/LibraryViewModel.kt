@@ -33,6 +33,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** 分类操作成功后的一次性反馈；文案由 UI 层拼，ViewModel 只带名字。 */
+sealed interface CategoryNotice {
+    data class Created(val name: String) : CategoryNotice
+    data class Renamed(val name: String) : CategoryNotice
+    data class Deleted(val name: String) : CategoryNotice
+}
+
 /** 导入完成/失败后给用户看的一句话。用枚举而不是字符串，UI 层负责取资源文案。 */
 sealed interface LibraryMessage {
     data class Imported(val count: Int) : LibraryMessage
@@ -87,6 +94,15 @@ class LibraryViewModel(
 
     /** 新建分类重名时为 true，UI 在输入框下提示。 */
     val categoryDuplicate: StateFlow<Boolean> = _categoryDuplicate.asStateFlow()
+
+    private val _categoryNotice = MutableStateFlow<CategoryNotice?>(null)
+
+    /** 分类增删改之后的一次性反馈（UI 显示成浮层，读完即清）。 */
+    val categoryNotice: StateFlow<CategoryNotice?> = _categoryNotice.asStateFlow()
+
+    fun consumeCategoryNotice() {
+        _categoryNotice.value = null
+    }
 
     val recent: StateFlow<List<Book>> = bookRepository.observeRecent(RECENT_LIMIT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
@@ -169,6 +185,20 @@ class LibraryViewModel(
         }
     }
 
+    /** 多选批量删除：先删记录，再清封面与私有目录里的文件。 */
+    fun deleteBooks(books: List<Book>) {
+        if (books.isEmpty()) return
+        viewModelScope.launch {
+            bookRepository.deleteBooks(books.map { it.id })
+            for (book in books) {
+                coverStore.deleteFor(book)
+                withContext(Dispatchers.IO) {
+                    runCatching { File(book.localPath).delete() }
+                }
+            }
+        }
+    }
+
     /**
      * 导入后立刻抽封面。失败只是没有封面，不影响这本书能读，
      * 所以这里既不重试也不报错——书架会自然回退到占位样式。
@@ -238,7 +268,10 @@ class LibraryViewModel(
             return
         }
         _categoryDuplicate.value = false
-        viewModelScope.launch { bookRepository.createCategory(name) }
+        viewModelScope.launch {
+            bookRepository.createCategory(name)
+            _categoryNotice.value = CategoryNotice.Created(name)
+        }
     }
 
     /** 重命名分类；重名（排除自己）与空名都不写库。 */
@@ -249,13 +282,18 @@ class LibraryViewModel(
             return
         }
         _categoryDuplicate.value = false
-        viewModelScope.launch { bookRepository.renameCategory(id, name) }
+        viewModelScope.launch {
+            bookRepository.renameCategory(id, name)
+            _categoryNotice.value = CategoryNotice.Renamed(name)
+        }
     }
 
     /** 删分类。关联表是级联删除，书本身不受影响。 */
     fun deleteCategory(id: Long) {
+        val removed = categories.value.firstOrNull { it.id == id }?.name
         viewModelScope.launch {
             bookRepository.deleteCategory(id)
+            if (removed != null) _categoryNotice.value = CategoryNotice.Deleted(removed)
             // 当前正按这个分类筛选时退回「全部」，否则列表会突然空掉且无法解释。
             val active = _filter.value
             if (active is ShelfFilter.ByCategory && active.categoryId == id) {
@@ -266,6 +304,18 @@ class LibraryViewModel(
 
     fun clearCategoryError() {
         _categoryDuplicate.value = false
+    }
+
+    /** 多选批量归类：对每本书单独求并/差，不覆盖别处刚做的修改。 */
+    fun assignCategoryToBooks(books: List<Book>, categoryId: Long, checked: Boolean) {
+        if (books.isEmpty()) return
+        viewModelScope.launch {
+            for (book in books) {
+                val current = assignments.value[book.id].orEmpty()
+                val next = if (checked) current + categoryId else current - categoryId
+                if (next != current) bookRepository.setBookCategories(book.id, next)
+            }
+        }
     }
 
     /** 勾/取消某个分类：只改一条关联，避免覆盖别处刚做的修改。 */

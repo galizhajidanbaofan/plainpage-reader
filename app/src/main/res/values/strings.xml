@@ -99,5 +99,14 @@
     <string name="category_manage_rename">重命名分类</string>
     <string name="category_manage_delete_title">删除「%1$s」？</string>
     <string name="category_manage_delete_message">只删除这个分类，里面的书和阅读进度都保留。</string>
+    <string name="category_manage_delete">删除这个分类</string>
     <string name="settings_library">分类</string>
+    <string name="shelf_selected_count">已选 %1$d 项</string>
+    <string name="shelf_batch_category">分类</string>
+    <string name="shelf_categories_batch_title">把 %1$d 本书归到…</string>
+    <string name="shelf_delete_many_title">删除 %1$d 本书？</string>
+    <string name="shelf_delete_many_message">记录会从资料里移除，应用私有目录里的文件也会删掉。原文件不受影响。</string>
+    <string name="category_created">已新建「%1$s」</string>
+    <string name="category_renamed">已改名为「%1$s」</string>
+    <string name="category_deleted">已删除「%1$s」</string>
 </resources>

@@ -1,9 +1,20 @@
 package io.github.galizhajidanbaofan.plainpage.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -13,12 +24,18 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 /**
- * iOS 26 那种「液态玻璃」：栏体不是半透明白块，而是真的把身后的内容模糊后画上来，
- * 再叠一层色偏与顶部高光。底层由 Haze（Apache-2.0）完成，自己实现不了真正的背景模糊。
+ * 液态玻璃（liquid glass）。
  *
- * 用法两步：
- * 1. 滚动内容加 [glassSource]，给玻璃栏提供可采样的图层；
- * 2. 叠在内容之上的栏加 [glassOverlay]。
+ * 观感配方参考了「纯 CSS 液态玻璃」那类做法的**视觉结构**：
+ * 低不透明度的本体 + 对角高光 + 上缘亮线 + 下缘暗沿 + 轻微的内缩边缘，
+ * 让人读成「一块有厚度的玻璃」，而不是一层灰白蒙版。
+ *
+ * 实现分两层：
+ * 1. Haze（Apache-2.0）做真正的**背景模糊**，这一层 Compose 自己做不到；
+ * 2. 本文件的 [liquidOptics] 用 Canvas 画高光/暗沿/边缘折射，纯绘制、零额外图层。
+ *
+ * 关于抄袭边界：参考仓库是 GPL-2.0，这里没有拷贝任何一行它的代码或资源，
+ * 只按公开的视觉原理重画；坐标、比例、透明度都是按字宽/栏高重新算的。
  */
 @Composable
 fun rememberGlassState(): HazeState = rememberHazeState()
@@ -27,19 +44,113 @@ fun rememberGlassState(): HazeState = rememberHazeState()
 fun Modifier.glassSource(state: HazeState, enabled: Boolean): Modifier =
     if (enabled) hazeSource(state) else this
 
-/** 玻璃栏本体。`tintColor` 取纸白/墨黑，让模糊层有底色而不发灰。 */
-fun Modifier.glassOverlay(
+/**
+ * 玻璃栏本体。
+ *
+ * @param tintColor 玻璃底色（纸白/墨黑），压在模糊层上，避免模糊后发灰。
+ * @param cornerRadius 圆角；通栏的栏传 0，悬浮卡片传 16.dp 之类。
+ */
+fun Modifier.liquidGlass(
     state: HazeState,
     tintColor: Color,
     enabled: Boolean,
+    cornerRadius: Dp = 0.dp,
 ): Modifier = if (!enabled) {
     this
 } else {
-    hazeGlass(
+    // 先铺一层半透明底色：Haze 在个别渲染路径（软件渲染 / 老设备）拿不到模糊时，
+    // 这一层仍然保证文字可读，不至于变成一块「透明玻璃」把正文透出来。
+    this.background(color = tintColor, shape = RoundedCornerShape(cornerRadius))
+        .hazeGlass(
         input = HazeInput.Sources(state),
-        style = GlassStyle.regular.then {
-            tint(tintColor)
-            shape(RoundedCornerShape(0.dp))
-        },
+            style = GlassStyle.regular.then {
+                tint(tintColor)
+                shape(RoundedCornerShape(cornerRadius))
+                // 参考稿的观感来自「高饱和 + 微增益对比」：模糊后的背景不能发灰。
+                chromaMultiplier(1.35f)
+                // contrast 是 -1..1 的增量，不是倍数。
+                contrast(0.06f)
+            },
+        ).liquidOptics(cornerRadius)
+}
+
+/**
+ * 玻璃的光学层：对角高光、上缘亮线、下缘暗沿、左右边缘折射。
+ *
+ * 全部是普通的 Rect/Path 绘制，不额外开图层、不做离屏模糊，滚动时不会掉帧。
+ */
+fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
+    val radiusPx = cornerRadius.toPx()
+    val corner = CornerRadius(radiusPx, radiusPx)
+    val outline = Path().apply {
+        addRoundRect(RoundRect(Rect(Offset.Zero, size), corner))
+    }
+    // 45° 对角高光：两端亮、中间透明（CSS 里 rgba(255,255,255,.8) → transparent → rgba(255,255,255,.8)）。
+    val sheen = Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.30f),
+        0.16f to Color.White.copy(alpha = 0.02f),
+        0.5f to Color.Transparent,
+        0.84f to Color.White.copy(alpha = 0.02f),
+        1f to Color.White.copy(alpha = 0.26f),
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
     )
+    // 上缘的亮带：玻璃表面迎着光的那一条。
+    val topGlow = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.55f),
+        1f to Color.Transparent,
+        startY = 0f,
+        endY = size.height.coerceAtMost(14.dp.toPx()),
+    )
+    // 左右边缘的折射带：向内 6dp 迅速消失。
+    val edge = 6.dp.toPx()
+    val leftRefraction = Brush.horizontalGradient(
+        0f to Color.White.copy(alpha = 0.16f),
+        1f to Color.Transparent,
+        startX = 0f,
+        endX = edge,
+    )
+    val rightRefraction = Brush.horizontalGradient(
+        0f to Color.Transparent,
+        1f to Color.White.copy(alpha = 0.12f),
+        startX = size.width - edge,
+        endX = size.width,
+    )
+    onDrawWithContent {
+        drawContent()
+        clipPath(outline) {
+            drawRect(brush = sheen)
+            drawRect(brush = topGlow, size = Size(size.width, 14.dp.toPx()))
+            drawRect(brush = leftRefraction, size = Size(edge, size.height))
+            drawRect(
+                brush = rightRefraction,
+                topLeft = Offset(size.width - edge, 0f),
+                size = Size(edge, size.height),
+            )
+            // 上缘亮线 / 下缘暗沿：一像素级别的「厚度」。
+            drawLine(
+                color = Color.White.copy(alpha = 0.65f),
+                start = Offset(0f, 0.75f),
+                end = Offset(size.width, 0.75f),
+                strokeWidth = 1.5f,
+            )
+            drawLine(
+                color = Color.Black.copy(alpha = 0.12f),
+                start = Offset(0f, size.height - 0.75f),
+                end = Offset(size.width, size.height - 0.75f),
+                strokeWidth = 1.5f,
+            )
+            // 内缩一圈的极淡暗环，读起来像玻璃边缘的折射。
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.06f),
+                topLeft = Offset(1.5f, 1.5f),
+                size = Size(size.width - 3f, size.height - 3f),
+                cornerRadius = CornerRadius(
+                    (radiusPx - 1.5f).coerceAtLeast(0f),
+                    (radiusPx - 1.5f).coerceAtLeast(0f),
+                ),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f),
+            )
+        }
+    }
 }

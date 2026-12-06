@@ -34,6 +34,8 @@ class RoomBookRepository(private val dao: BookDao, private val categoryDao: Cate
 
     override suspend fun delete(id: Long) = dao.deleteById(id)
 
+    override suspend fun deleteBooks(ids: Collection<Long>) = dao.deleteByIds(ids)
+
     override suspend fun markOpened(id: Long, atMillis: Long) = dao.updateLastOpened(id, atMillis)
 
     override suspend fun saveLocation(id: Long, location: ReadingLocation?) =

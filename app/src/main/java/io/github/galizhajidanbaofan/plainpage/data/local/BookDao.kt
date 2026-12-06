@@ -43,6 +43,10 @@ interface BookDao {
     @Query("DELETE FROM books WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** 批量删除（多选删除）；Room 会把集合展开成 IN (?,?,…)。 */
+    @Query("DELETE FROM books WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: Collection<Long>)
+
     @Query("UPDATE books SET lastOpenedAt = :atMillis WHERE id = :id")
     suspend fun updateLastOpened(id: Long, atMillis: Long)
 

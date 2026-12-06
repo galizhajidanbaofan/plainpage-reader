@@ -5,9 +5,15 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -30,10 +36,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -56,13 +61,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.data.importing.SUPPORTED_MIME_TYPES
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.Category
 import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter
 import io.github.galizhajidanbaofan.plainpage.ui.ShelfLayout
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosDialog
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosLargeTitleHeader
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosMenu
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosMenuItem
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosTextField
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosProgressLine
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosSegmentedControl
 import io.github.galizhajidanbaofan.plainpage.ui.format.DisplayFormats
@@ -110,6 +122,11 @@ fun ShelfScreen(
     onCreateCategory: (String) -> Unit = {},
     categoryDuplicate: Boolean = false,
     onClearCategoryError: () -> Unit = {},
+    /** 多选后的批量删除与批量归类。 */
+    onDeleteMany: (List<Book>) -> Unit = {},
+    onAssignCategoryMany: (List<Book>, Long, Boolean) -> Unit = { _, _, _ -> },
+    /** 仅供预览与截图：预先选好几本，直接看多选态。 */
+    initialSelection: Set<Long> = emptySet(),
 ) {
     val context = LocalContext.current
     val tokens = LocalThemeTokens.current
@@ -132,9 +149,26 @@ fun ShelfScreen(
 
     var pendingDelete by remember { mutableStateOf<Book?>(null) }
     var categoryTarget by remember { mutableStateOf<Book?>(null) }
+    // 长按进入多选；选中集合为空即退出多选，不需要额外的布尔开关。
+    var selectedIds by remember { mutableStateOf(initialSelection) }
+    var batchCategoryOpen by remember { mutableStateOf(false) }
+    var pendingDeleteMany by remember { mutableStateOf<List<Book>?>(null) }
+    val selectionMode = selectedIds.isNotEmpty()
+    val selectedBooks = books.filter { it.id in selectedIds }
+    val toggleSelection: (Book) -> Unit = { book ->
+        selectedIds = if (book.id in selectedIds) selectedIds - book.id else selectedIds + book.id
+    }
 
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (selectionMode) {
+                SelectionHeader(
+                    count = selectedIds.size,
+                    onCancel = { selectedIds = emptySet() },
+                    onCategory = { batchCategoryOpen = true },
+                    onDelete = { pendingDeleteMany = selectedBooks },
+                )
+            } else {
             IosLargeTitleHeader(
                 title = stringResource(R.string.shelf_title),
                 subtitle = stringResource(R.string.shelf_kicker_count, books.size),
@@ -169,6 +203,7 @@ fun ShelfScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 FilterChips(filters = filters, active = activeFilter, onSelect = onFilterSelect)
             }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             if (books.isEmpty()) {
                 EmptyShelf(onImport = openPicker, modifier = Modifier.fillMaxSize())
@@ -177,7 +212,10 @@ fun ShelfScreen(
                     ShelfLayout.LIST -> BookList(
                         books = books,
                         loadCover = loadCover,
+                        selectedIds = selectedIds,
+                        selectionMode = selectionMode,
                         onOpen = onOpen,
+                        onToggleSelection = toggleSelection,
                         onRequestDelete = { pendingDelete = it },
                         onRequestCategory = { categoryTarget = it },
                     )
@@ -185,7 +223,10 @@ fun ShelfScreen(
                     ShelfLayout.GRID -> BookGrid(
                         books = books,
                         loadCover = loadCover,
+                        selectedIds = selectedIds,
+                        selectionMode = selectionMode,
                         onOpen = onOpen,
+                        onToggleSelection = toggleSelection,
                         onRequestDelete = { pendingDelete = it },
                         onRequestCategory = { categoryTarget = it },
                     )
@@ -208,34 +249,132 @@ fun ShelfScreen(
     }
 
     pendingDelete?.let { book ->
-        AlertDialog(
+        IosDialog(
+            title = stringResource(R.string.shelf_delete_title),
+            message = stringResource(R.string.shelf_delete_message, book.title),
+            confirmText = stringResource(R.string.action_delete),
+            dismissText = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = { onDelete(book); pendingDelete = null },
             onDismissRequest = { pendingDelete = null },
-            containerColor = tokens.card,
-            title = { Text(stringResource(R.string.shelf_delete_title), color = tokens.textPrimary) },
-            text = {
-                Text(
-                    text = stringResource(R.string.shelf_delete_message, book.title),
-                    color = tokens.textSecondary,
-                )
+        )
+    }
+
+    pendingDeleteMany?.let { targets ->
+        IosDialog(
+            title = stringResource(R.string.shelf_delete_many_title, targets.size),
+            message = stringResource(R.string.shelf_delete_many_message),
+            confirmText = stringResource(R.string.action_delete),
+            dismissText = stringResource(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                onDeleteMany(targets)
+                selectedIds = emptySet()
+                pendingDeleteMany = null
             },
-            confirmButton = {
-                TextButton(onClick = { onDelete(book); pendingDelete = null }) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = Color(0xFFFF3B30),
-                    )
-                }
+            onDismissRequest = { pendingDeleteMany = null },
+        )
+    }
+
+    if (batchCategoryOpen && selectedBooks.isNotEmpty()) {
+        CategoryDialog(
+            book = null,
+            count = selectedBooks.size,
+            categories = categories,
+            assigned = selectedBooks.map { assignedCategoryIds(it) }.reduce { acc, ids -> acc intersect ids },
+            duplicate = categoryDuplicate,
+            onDismiss = { batchCategoryOpen = false; onClearCategoryError() },
+            onToggle = { categoryId, checked ->
+                onAssignCategoryMany(selectedBooks, categoryId, checked)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(stringResource(R.string.action_cancel), color = tokens.accent)
-                }
-            },
+            onCreate = onCreateCategory,
+            onClearError = onClearCategoryError,
         )
     }
 }
 
 /** 布局切换：大标题右侧的「▤」按钮，弹出列表/网格两项。 */
+
+/** 多选时封面右上角的勾选标记：未选中是空心圆，选中是蓝底白勾。 */
+@Composable
+private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
+    val tokens = LocalThemeTokens.current
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(if (selected) tokens.accent else tokens.card.copy(alpha = 0.92f))
+            .border(1.dp, if (selected) tokens.accent else tokens.divider, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = IosIcons.Checkmark,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+/** 多选时替换大标题的操作条：取消 / 已选 N 项 / 分类 / 删除。 */
+@Composable
+private fun SelectionHeader(
+    count: Int,
+    onCancel: () -> Unit,
+    onCategory: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.action_cancel),
+            style = styles.rowTitle,
+            color = tokens.accent,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+        )
+        Text(
+            text = stringResource(R.string.shelf_selected_count, count),
+            style = styles.rowTitle.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            color = tokens.textPrimary,
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.shelf_batch_category),
+            style = styles.rowTitle,
+            color = tokens.accent,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onCategory)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+        Text(
+            text = stringResource(R.string.action_delete),
+            style = styles.rowTitle,
+            color = Color(0xFFFF3B30),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onDelete)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+    }
+}
+
 /** 分组卡片的圆角：只有首行圆上角、末行圆下角，中间接缝是直角。 */
 private fun cardShape(index: Int, lastIndex: Int): RoundedCornerShape {
     val top = if (index == 0) 12.dp else 0.dp
@@ -247,7 +386,10 @@ private fun cardShape(index: Int, lastIndex: Int): RoundedCornerShape {
 private fun BookList(
     books: List<Book>,
     loadCover: suspend (Book) -> android.graphics.Bitmap?,
+    selectedIds: Set<Long>,
+    selectionMode: Boolean,
     onOpen: (Book) -> Unit,
+    onToggleSelection: (Book) -> Unit,
     onRequestDelete: (Book) -> Unit,
     onRequestCategory: (Book) -> Unit,
 ) {
@@ -263,7 +405,10 @@ private fun BookList(
                 shape = cardShape(index, books.lastIndex),
                 showDivider = index != books.lastIndex,
                 loadCover = loadCover,
-                onOpen = { onOpen(book) },
+                selected = book.id in selectedIds,
+                selectionMode = selectionMode,
+                onOpen = { if (selectionMode) onToggleSelection(book) else onOpen(book) },
+                onToggleSelection = { onToggleSelection(book) },
                 onRequestDelete = { onRequestDelete(book) },
                 onRequestCategory = { onRequestCategory(book) },
             )
@@ -271,13 +416,17 @@ private fun BookList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookListRow(
     book: Book,
     shape: RoundedCornerShape,
     showDivider: Boolean,
     loadCover: suspend (Book) -> android.graphics.Bitmap?,
+    selected: Boolean,
+    selectionMode: Boolean,
     onOpen: () -> Unit,
+    onToggleSelection: () -> Unit,
     onRequestDelete: () -> Unit,
     onRequestCategory: () -> Unit,
 ) {
@@ -291,8 +440,11 @@ private fun BookListRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(tokens.card)
-            .clickable(onClick = onOpen),
+            .background(if (selected) tokens.accent.copy(alpha = 0.10f) else tokens.card)
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelection() else onOpen() },
+                onLongClick = { if (!selectionMode) onToggleSelection() },
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -300,15 +452,23 @@ private fun BookListRow(
                 .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BookCover(
-                book = book,
-                loadCover = loadCover,
-                modifier = Modifier
-                    .width(THUMB_WIDTH)
-                    .height(THUMB_HEIGHT)
-                    .clip(RoundedCornerShape(5.dp)),
-                showFormatLabel = true,
-            )
+            Box {
+                BookCover(
+                    book = book,
+                    loadCover = loadCover,
+                    modifier = Modifier
+                        .width(THUMB_WIDTH)
+                        .height(THUMB_HEIGHT)
+                        .clip(RoundedCornerShape(5.dp)),
+                    showFormatLabel = true,
+                )
+                if (selectionMode) {
+                    SelectionMark(
+                        selected = selected,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                    )
+                }
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -346,30 +506,29 @@ private fun BookListRow(
                     }
                 }
             }
-            Box {
-                Text(
-                    text = "•••",
-                    style = styles.rowSubtitle,
-                    color = tokens.textSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { menuOpen = true }
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(R.string.shelf_categories_assign)) },
-                        onClick = { menuOpen = false; onRequestCategory() },
+            if (!selectionMode) {
+                Box {
+                    Text(
+                        text = "•••",
+                        style = styles.rowSubtitle,
+                        color = tokens.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { menuOpen = true }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.action_delete),
-                                color = Color(0xFFFF3B30),
-                            )
-                        },
-                        onClick = { menuOpen = false; onRequestDelete() },
-                    )
+                    IosMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        IosMenuItem(
+                            text = stringResource(R.string.shelf_categories_assign),
+                            onClick = { menuOpen = false; onRequestCategory() },
+                            showDivider = true,
+                        )
+                        IosMenuItem(
+                            text = stringResource(R.string.action_delete),
+                            onClick = { menuOpen = false; onRequestDelete() },
+                            destructive = true,
+                        )
+                    }
                 }
             }
         }
@@ -383,11 +542,15 @@ private fun BookListRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BookGrid(
     books: List<Book>,
     loadCover: suspend (Book) -> android.graphics.Bitmap?,
+    selectedIds: Set<Long>,
+    selectionMode: Boolean,
     onOpen: (Book) -> Unit,
+    onToggleSelection: (Book) -> Unit,
     onRequestDelete: (Book) -> Unit,
     onRequestCategory: (Book) -> Unit,
 ) {
@@ -402,10 +565,14 @@ private fun BookGrid(
     ) {
         items(books, key = { it.id }) { book ->
             var menuOpen by remember { mutableStateOf(false) }
+            val selected = book.id in selectedIds
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = { onOpen(book) }),
+                    .combinedClickable(
+                        onClick = { if (selectionMode) onToggleSelection(book) else onOpen(book) },
+                        onLongClick = { if (!selectionMode) onToggleSelection(book) },
+                    ),
             ) {
                 Box {
                     BookCover(
@@ -417,7 +584,13 @@ private fun BookGrid(
                             .clip(RoundedCornerShape(8.dp)),
                         showFormatLabel = true,
                     )
-                    Box(
+                    if (selectionMode) {
+                        SelectionMark(
+                            selected = selected,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                        )
+                    }
+                    if (!selectionMode) Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(2.dp),
@@ -432,19 +605,16 @@ private fun BookGrid(
                                 .clickable { menuOpen = true }
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                         )
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.shelf_categories_assign)) },
+                        IosMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            IosMenuItem(
+                                text = stringResource(R.string.shelf_categories_assign),
                                 onClick = { menuOpen = false; onRequestCategory(book) },
+                                showDivider = true,
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_delete),
-                                        color = Color(0xFFFF3B30),
-                                    )
-                                },
+                            IosMenuItem(
+                                text = stringResource(R.string.action_delete),
                                 onClick = { menuOpen = false; onRequestDelete(book) },
+                                destructive = true,
                             )
                         }
                     }
@@ -521,11 +691,14 @@ private fun filterLabel(filter: ShelfFilter): String = when (filter) {
 
 /**
  * 分类归属对话框：勾选立即写入，新建分类就地输入。
- * 不做「确定/取消」暂存，因为一本书的分类是多个独立开关，攒着再提交反而容易丢操作。
+ *
+ * 批量（`book == null`）时 `assigned` 传「所有选中书的交集」——
+ * 只有全部选中的分类才显示勾，点一下等于对这批书统一开/关。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryDialog(
-    book: Book,
+    book: Book?,
     categories: List<Category>,
     assigned: Set<Long>,
     duplicate: Boolean,
@@ -533,77 +706,133 @@ private fun CategoryDialog(
     onToggle: (Long, Boolean) -> Unit,
     onCreate: (String) -> Unit,
     onClearError: () -> Unit,
+    count: Int = 1,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
     var draft by remember { mutableStateOf("") }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = tokens.card,
-        title = { Text(text = book.title, color = tokens.textPrimary, maxLines = 1) },
-        text = {
-            Column {
-                categories.forEach { category ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onToggle(category.id, category.id !in assigned) }
-                            .padding(vertical = 2.dp),
-                    ) {
-                        Checkbox(
-                            checked = category.id in assigned,
-                            onCheckedChange = { checked -> onToggle(category.id, checked) },
-                        )
-                        Text(
-                            text = category.name,
-                            style = styles.rowTitle,
-                            color = tokens.textPrimary,
-                            maxLines = 1,
-                        )
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = tokens.card,
+            modifier = Modifier
+                .width(320.dp)
+                .heightIn(max = 520.dp)
+                .shadow(elevation = 24.dp, shape = RoundedCornerShape(16.dp)),
+        ) {
+            Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp)) {
+                Text(
+                    text = if (book != null) {
+                        book.title
+                    } else {
+                        stringResource(R.string.shelf_categories_batch_title, count)
+                    },
+                    style = styles.rowTitle.copy(
+                        fontSize = 17.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    ),
+                    color = tokens.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    categories.forEach { category ->
+                        val checked = category.id in assigned
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onToggle(category.id, !checked) }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = category.name,
+                                style = styles.rowTitle,
+                                color = tokens.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(if (checked) tokens.accent else tokens.fill),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (checked) {
+                                    Icon(
+                                        imageVector = IosIcons.Checkmark,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
+                Spacer(modifier = Modifier.height(10.dp))
+                IosTextField(
                     value = draft,
                     onValueChange = {
                         draft = it
                         if (duplicate) onClearError()
                     },
-                    singleLine = true,
-                    isError = duplicate,
-                    placeholder = { Text(text = stringResource(R.string.shelf_category_new_hint)) },
-                    supportingText = if (duplicate) {
-                        { Text(text = stringResource(R.string.shelf_category_duplicate)) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.shelf_category_create),
-                    style = styles.rowTitle,
-                    color = if (draft.isBlank()) tokens.textSecondary else tokens.accent,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = draft.isNotBlank()) {
+                    placeholder = stringResource(R.string.shelf_category_new_hint),
+                    onSubmit = {
+                        if (draft.isNotBlank()) {
                             onCreate(draft)
                             draft = ""
                         }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    },
                 )
+                if (duplicate) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.shelf_category_duplicate),
+                        style = styles.caption,
+                        color = Color(0xFFFF3B30),
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.shelf_category_create),
+                        style = styles.rowTitle,
+                        color = if (draft.isBlank()) tokens.textSecondary else tokens.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = draft.isNotBlank()) {
+                                onCreate(draft)
+                                draft = ""
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = stringResource(R.string.action_done),
+                        style = styles.rowTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color = tokens.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.action_done), color = tokens.accent)
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable

@@ -10,6 +10,7 @@ import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import io.github.galizhajidanbaofan.plainpage.ui.ShelfLayout
 import io.github.galizhajidanbaofan.plainpage.ui.shelf.ShelfScreen
+import io.github.galizhajidanbaofan.plainpage.ui.components.glassSource
 import io.github.galizhajidanbaofan.plainpage.ui.theme.PlainPageTheme
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ThemeTokens
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ThemeTokensCatalog
@@ -246,6 +247,85 @@ class ShelfScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screenshots/24-ios-shell.png")
+    }
+
+
+    /** 多选态：长按进入后，标题位换成「取消 / 已选 N 项 / 分类 / 删除」。 */
+    @Test
+    fun shelfSelection() {
+        compose.setContent {
+            PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                ShelfScreen(
+                    layout = ShelfLayout.LIST,
+                    books = books,
+                    loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                    importing = false,
+                    onImport = {},
+                    onOpen = {},
+                    onDelete = {},
+                    initialSelection = setOf(books[0].id, books[1].id),
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/31-shelf-selection.png")
+    }
+
+    /** 玻璃真正叠在内容上：标签栏浮在列表之上，采样它背后的像素做模糊。 */
+    @Test
+    fun appShellGlassOverlap() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance provides
+                    io.github.galizhajidanbaofan.plainpage.ui.AppearanceState(glass = true),
+            ) {
+                PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                    val glass = io.github.galizhajidanbaofan.plainpage.ui.components.rememberGlassState()
+                    // 让列表足够长、能滚到标签栏背后，才看得见模糊采样。
+                    val many = (0 until 14).map { index ->
+                        books[index % books.size].copy(id = 100L + index)
+                    }
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(Modifier.glassSource(glass, true)),
+                    ) {
+                        ShelfScreen(
+                            layout = ShelfLayout.LIST,
+                            books = many,
+                            loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                            importing = false,
+                            onImport = {},
+                            onOpen = {},
+                            onDelete = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar(
+                            tabs = listOf(
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "资料",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Books,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "最近",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Clock,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "设置",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Sliders,
+                                ),
+                            ),
+                            selectedIndex = 0,
+                            onSelect = {},
+                            glassState = glass,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/32-glass-overlap.png")
     }
 
     /**

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -182,7 +183,7 @@ fun IosLargeTitleHeader(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().statusBarsPadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,23 +212,6 @@ fun IosLargeTitleHeader(
     }
 }
 
-/**
- * 玻璃材质（iOS 的 "ultraThinMaterial" 观感）。
- *
- * 说明：Compose 没有把「背后内容」模糊掉的公共 API（`Modifier.blur` 模糊的是自己的内容），
- * 真做背景模糊要截屏 + RenderEffect，代价和掉帧不值得。这里用「半透明白卡 + 发丝边框」实现
- * 材质观感：内容从它下面经过时能隐约透出来，视觉上就是 iOS 那层玻璃。
- */
-@Composable
-private fun Modifier.glassMaterial(enabled: Boolean): Modifier {
-    if (!enabled) return this
-    val tokens = LocalThemeTokens.current
-    return this
-        .shadow(elevation = 6.dp)
-        .background(tokens.card.copy(alpha = 0.76f))
-        .border(0.5.dp, tokens.divider.copy(alpha = 0.55f))
-}
-
 /** 页内导航栏：44dp 高、左侧返回、居中标题、右侧动作，底部一条发丝线。 */
 @Composable
 fun IosNavBar(
@@ -247,13 +231,16 @@ fun IosNavBar(
             .fillMaxWidth()
             .then(
                 if (glass && glassState != null) {
-                    Modifier.glassOverlay(glassState, tokens.card.copy(alpha = 0.72f), enabled = true)
+                    Modifier.liquidGlass(glassState, tokens.card.copy(alpha = 0.88f), enabled = true)
                 } else if (glass) {
-                    Modifier.glassMaterial(true)
+                    Modifier
+                        .background(tokens.card.copy(alpha = 0.80f))
+                        .liquidOptics()
                 } else {
                     Modifier.background(tokens.surface)
                 },
-            ),
+            )
+            .statusBarsPadding(),
     ) {
         Row(
             modifier = Modifier
@@ -446,9 +433,11 @@ fun IosTabBar(
             .fillMaxWidth()
             .then(
                 if (glass && glassState != null) {
-                    Modifier.glassOverlay(glassState, tokens.card.copy(alpha = 0.72f), enabled = true)
+                    Modifier.liquidGlass(glassState, tokens.card.copy(alpha = 0.88f), enabled = true)
                 } else if (glass) {
-                    Modifier.glassMaterial(true)
+                    Modifier
+                        .background(tokens.card.copy(alpha = 0.80f))
+                        .liquidOptics()
                 } else {
                     Modifier.background(tokens.surface)
                 },

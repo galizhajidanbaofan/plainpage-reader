@@ -1058,3 +1058,30 @@ because the return value of "LibraryViewModel.getCategories()" is null
 
 未验证：对话框的深色观感、重命名后的 chip 顺序、设备端 Haze 玻璃观感。
 
+## 第二十四轮实测（液态玻璃重做 / 长按多选 / iOS 输入与菜单，2026-12-06）
+
+| 项 | 结果 |
+| --- | --- |
+| 单测 | 333 个 / 48 个类，0 失败 |
+| Lint | 0 error / 1 warning |
+| APK | `app-debug.apk` 22,754,705 字节（21.70 MiB） |
+| 命令 | `./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug` |
+| 截图 | 31-shelf-selection（多选态）、32-glass-overlap（玻璃叠在长列表上） |
+
+### 本轮做了什么
+
+1. **液态玻璃重做**：参考 `https://gitee.com/greyd097/yzrt` 的视觉结构，`Glass.kt` 里
+   `liquidGlass()` = 0.88 半透明底色 + Haze 模糊 + `chromaMultiplier(1.35f)`/`contrast(0.06f)`，
+   `liquidOptics()` = 对角高光 + 上缘亮线 + 下缘暗沿 + 边缘折射；导航栏加 `statusBarsPadding()`，
+   标签栏 `navigationBarsPadding()` 并改成叠在内容之上（`Box`）。
+2. **长按多选**：列表与网格都支持长按进入多选，标题位换成「取消 / 已选 N 项 / 分类 / 删除」，
+   批量删除/批量分类走 `LibraryViewModel.deleteBooks` / `assignCategoryToBooks`，批量分类框显示交集。
+3. **iOS 化输入与菜单**：`CategoryDialog`、`CategoryNameDialog` 换成 iOS 卡片（居中标题 + 圆角输入框 +
+   底部分隔线双按钮 + 红色删除项），行菜单统一 `IosMenu`，新建/改名/删除用 `IosToast` 反馈「已新建…」。
+4. **翻车点**：`contrast()` 是 -1..1 的增量，传 1.06 会抛 `IllegalArgumentException: contrast must be finite and in -1f..1f`（首跑 333 个里挂 1 个截图测试，修完复跑全绿）。
+
+### 未验证
+
+- 真机的 Haze 模糊观感（Robolectric 无 `RenderEffect`，截图只能看到 88% 底色 + 鬼影）；
+- 多选批量操作的落库时序（只能靠单测与人工验）；
+- 深色/护眼下的玻璃质感（截图只出了浅色）。

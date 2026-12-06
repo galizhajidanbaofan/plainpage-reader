@@ -32,6 +32,9 @@ interface BookRepository {
     /** 只删记录；私有目录里的文件由导入层决定是否清理。 */
     suspend fun delete(id: Long)
 
+    /** 批量删除记录；文件与封面的清理由调用方负责（它才知道路径）。 */
+    suspend fun deleteBooks(ids: Collection<Long>)
+
     suspend fun markOpened(id: Long, atMillis: Long)
 
     /** 保存阅读进度；[location] 为 null 表示清除进度。 */

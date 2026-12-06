@@ -79,13 +79,23 @@
 
 ## 玻璃效果（可开关）
 
-设置 → 界面 → 玻璃效果。开启后导航栏与标签栏换成 iOS 的材质观感：
+设置 → 界面 → 玻璃效果。开启后导航栏与标签栏换成玻璃材质：
 
-- 底色由 `surface` 换成 `card.copy(alpha = 0.76f)`，叠一层 0.5dp 发丝边框与 6dp 上投影，视觉上「浮」在纸面上；
-- 关掉就回到实心 `surface`，行为一样、只是材质不同；
-- 状态存在 `AppearanceState.glass`，和主题/字体同一套保存机制（`AppearanceSaver`）。
+- **基底**：`liquidGlass()` 先铺一层 `card.copy(alpha = 0.88f)` 的半透明底色，再叠 Haze 的背景模糊；
+  底色这层是「保底」——万一设备/渲染路径拿不到模糊，栏里文字仍然可读，不会把正文透成一团；
+- **光学层**：`liquidOptics()` 画 45° 对角高光（0.30 → 0.02 → 0 → 0.02 → 0.26）、上缘 1.5px 亮线、
+  下缘 1.5px 暗沿、左右各 6dp 的边缘折射带、内缩 1.5px 的淡暗环，读起来像「一块有厚度的玻璃」；
+- **色彩**：`GlassStyle.regular` 上加了 `chromaMultiplier(1.35f)` 与 `contrast(0.06f)`，
+  模糊后的背景不发灰（`contrast` 是 -1..1 的增量，传 1.06 会直接抛 IllegalArgumentException）；
+- **安全区**：导航栏 `statusBarsPadding()`、标签栏 `navigationBarsPadding()`，页面上端不再被状态栏压住；
+- **叠放**：标签栏不再占一行布局，而是 `Box` 里叠在内容之上，内容可以滚到栏下面（`docs/screenshots/32-glass-overlap.png`）；
+- 关掉就回到实心 `surface`，行为一样、只是材质不同；状态存在 `AppearanceState.glass`。
 
-**它不做什么**：Compose 没有把「背后内容」模糊掉的公共 API（`Modifier.blur` 只模糊自己的内容），真做背景模糊需要截屏 + `RenderEffect`，功耗和掉帧都不划算。所以这是「半透明材质」，不是 iOS 那种实时背景模糊——文案里也照实写了。要做真模糊，得后续单独评估（Android 12+ 可考虑 `RenderNode` 离屏渲染，低版本没有等价能力）。
+**观感参考**：`https://gitee.com/greyd097/yzrt`（纯 CSS 液态玻璃）。那个仓库是 GPL-2.0，
+这里没有拷贝它的代码或资源，只按公开的视觉原理重画；坐标、比例、透明度都按字宽/栏高重新算。
+
+**离屏截图看不出真模糊**：Robolectric 的软件渲染跑不了 Haze 的 `RenderEffect` 模糊，
+截图里只能看到半透明底色（正文会像鬼影一样透出来一点）。真机的模糊观感需要在手机上确认。
 
 ## 图标
 

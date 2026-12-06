@@ -49,6 +49,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.delay
 import androidx.navigation.navArgument
 import io.github.galizhajidanbaofan.plainpage.PlainPageApplication
 import io.github.galizhajidanbaofan.plainpage.R
@@ -58,6 +59,7 @@ import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.Category
 import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
+import io.github.galizhajidanbaofan.plainpage.ui.library.CategoryNotice
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryMessage
 import io.github.galizhajidanbaofan.plainpage.ui.category.CategoryManagerScreen
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryViewModel
@@ -70,6 +72,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import io.github.galizhajidanbaofan.plainpage.ui.components.glassSource
 import io.github.galizhajidanbaofan.plainpage.ui.components.rememberGlassState
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar
+import io.github.galizhajidanbaofan.plainpage.ui.components.IosToast
 import io.github.galizhajidanbaofan.plainpage.ui.recent.RecentScreen
 import io.github.galizhajidanbaofan.plainpage.ui.settings.SettingsScreen
 import io.github.galizhajidanbaofan.plainpage.ui.shelf.ShelfScreen
@@ -119,6 +122,14 @@ fun PlainPageApp() {
     val categories by libraryViewModel.categories.collectAsStateWithLifecycle()
     val assignments by libraryViewModel.assignments.collectAsStateWithLifecycle()
     val categoryDuplicate by libraryViewModel.categoryDuplicate.collectAsStateWithLifecycle()
+    val categoryNotice by libraryViewModel.categoryNotice.collectAsStateWithLifecycle()
+    val categoryNoticeText = categoryNotice?.let { notice ->
+        when (notice) {
+            is CategoryNotice.Created -> stringResource(R.string.category_created, notice.name)
+            is CategoryNotice.Renamed -> stringResource(R.string.category_renamed, notice.name)
+            is CategoryNotice.Deleted -> stringResource(R.string.category_deleted, notice.name)
+        }
+    }
     // 分类管理页要显示「每类几本」，从书-分类关联反算，避免再加一个 DAO 查询。
     val categoryCounts = remember(assignments) {
         val counts = mutableMapOf<Long, Int>()
@@ -140,6 +151,13 @@ fun PlainPageApp() {
 
     PlainPageTheme(tokens = tokens) {
         CompositionLocalProvider(LocalAppearance provides appearance) {
+            // 分类操作的轻提示：iOS 风格浮层，1.6 秒后自动消失。
+            LaunchedEffect(categoryNoticeText) {
+                if (categoryNoticeText != null) {
+                    delay(1_600)
+                    libraryViewModel.consumeCategoryNotice()
+                }
+            }
             val backStackEntry by navController.currentBackStackEntryAsState()
             val route = backStackEntry?.destination?.route
             // 阅读页全屏，不显示底部导航
@@ -170,10 +188,20 @@ fun PlainPageApp() {
                         categoryDuplicate = categoryDuplicate,
                         categoryCounts = categoryCounts,
                         onManageCategories = { navController.navigate(ROUTE_CATEGORIES) },
+                        onDeleteBooks = libraryViewModel::deleteBooks,
+                        onAssignCategoryMany = libraryViewModel::assignCategoryToBooks,
                         modifier = Modifier
                             .fillMaxSize()
                             .glassSource(glassState, glassOn),
                     )
+                    if (categoryNoticeText != null) {
+                        IosToast(
+                            message = categoryNoticeText,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 96.dp),
+                        )
+                    }
                     if (showTabBar) {
                         PlainPageBottomBar(
                             navController = navController,
@@ -254,6 +282,8 @@ private fun PlainPageNavHost(
     categoryDuplicate: Boolean,
     categoryCounts: Map<Long, Int>,
     onManageCategories: () -> Unit,
+    onDeleteBooks: (List<Book>) -> Unit,
+    onAssignCategoryMany: (List<Book>, Long, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 底部导航之间的切换：短促淡入淡出。不设这些默认值的话，
@@ -291,6 +321,8 @@ private fun PlainPageNavHost(
                 onCreateCategory = libraryViewModel::createCategory,
                 categoryDuplicate = categoryDuplicate,
                 onClearCategoryError = libraryViewModel::clearCategoryError,
+                onDeleteMany = onDeleteBooks,
+                onAssignCategoryMany = onAssignCategoryMany,
             )
         }
         composable(Destination.RECENT.route) {
