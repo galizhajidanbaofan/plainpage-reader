@@ -414,28 +414,16 @@ private fun VideoBody(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // 画面占满控制条之外的全部空间，由播放器自己按视频真实宽高比做 letterbox。
-        // 不自己算「按宽高比开一个框」：容器元数据里的尺寸不可靠（竖屏录像常写成
-        // 1920×1080 + rotation=90），算错就会把画面缩成中间一条，看着像放不出来。
-        // 画面贴着顶栏排、控制条紧跟在画面下方（照片 App 的排法）；
-        // 不把画面撑到整屏：16:9 的视频在竖屏上撑满会留下大片黑边，控件反而被推到底部。
-        BoxWithConstraints(
+        // 舞台占满「控制条之外」的全部空间，背景纯黑；画面由播放器自己按视频真实宽高比
+        // 居中 letterbox。不自己算舞台尺寸：容器元数据不可靠（竖屏录像常写成
+        // 1920×1080 + rotation=90），算错就会把画面拉扁或裁掉，正是之前竖屏播放比例不对的原因。
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight(),
-            contentAlignment = Alignment.TopCenter,
+                .weight(1f)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center,
         ) {
-            // 舞台按视频真实比例内接：横屏视频横向铺满、上下留白；
-            // 竖屏视频竖向铺满、左右留白。画面本身永远不变形。
-            val stageAspect = state.aspect.takeIf { it > 0f } ?: MediaPlayback.DEFAULT_ASPECT
-            val (stageWidth, stageHeight) =
-                MediaPlayback.fittedStage(maxWidth.value, maxHeight.value, stageAspect)
-            Box(
-                modifier = Modifier
-                    .size(stageWidth.dp, stageHeight.dp)
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
             if (player != null) {
                 PlayerSurface(
                     player = player,
@@ -455,7 +443,6 @@ private fun VideoBody(
                         .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(2.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
-            }
             }
         }
         Column(

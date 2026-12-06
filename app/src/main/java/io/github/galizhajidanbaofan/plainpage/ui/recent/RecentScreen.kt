@@ -43,6 +43,10 @@ import io.github.galizhajidanbaofan.plainpage.ui.format.label
 import io.github.galizhajidanbaofan.plainpage.ui.shelf.BookCover
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+import io.github.galizhajidanbaofan.plainpage.ui.components.GlassScreen
+import io.github.galizhajidanbaofan.plainpage.ui.components.GlassHeaderBlockHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 /**
  * 最近阅读。按最近打开时间倒序，点一行就接着上次的位置读。
@@ -59,23 +63,36 @@ fun RecentScreen(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
+    val headerHeight = GlassHeaderBlockHeight
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            IosLargeTitleHeader(
-                title = stringResource(R.string.nav_recent),
-                subtitle = if (books.isEmpty()) {
-                    null
-                } else {
-                    stringResource(R.string.recent_kicker, books.size)
-                },
-            )
-            Spacer(modifier = Modifier.height(14.dp))
+        GlassScreen(
+            header = {
+                IosLargeTitleHeader(
+                    title = stringResource(R.string.nav_recent),
+                    subtitle = if (books.isEmpty()) {
+                        null
+                    } else {
+                        stringResource(R.string.recent_kicker, books.size)
+                    },
+                    paintBackground = false,
+                )
+            },
+            content = { contentModifier ->
             if (books.isEmpty()) {
-                EmptyRecent(modifier = Modifier.fillMaxSize())
+                EmptyRecent(
+                    modifier = contentModifier
+                        .padding(top = headerHeight)
+                        .verticalScroll(rememberScrollState()),
+                )
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                    modifier = contentModifier,
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = headerHeight + 14.dp,
+                        end = 16.dp,
+                        bottom = 96.dp,
+                    ),
                 ) {
                     items(books, key = { it.id }) { book ->
                         val index = books.indexOf(book)
@@ -97,7 +114,8 @@ fun RecentScreen(
                     }
                 }
             }
-        }
+            },
+        )
     }
 }
 

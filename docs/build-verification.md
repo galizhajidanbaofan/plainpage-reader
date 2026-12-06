@@ -1123,3 +1123,42 @@ because the return value of "LibraryViewModel.getCategories()" is null
 - 新增 `Modifier.frostedSurface()`：内容层材质（半透明 + 光学层），不采样背景，避免 NavHost 自采样。
 - 覆盖控件：`IosNavBar`（0.86）、`IosLargeTitleHeader`（0.90）、`SelectionHeader`（0.90）、`IosButton`（0.94）、`IosToast`（0.82）、`IosDialog`（0.94）；底部标签栏仍走 Haze 真模糊。
 - 新增截图 `33-glass-chrome.png`（玻璃开启时的整套界面件）。
+
+## 第二十七轮实测（竖屏视频比例 / 标签栏去灰 / 顶部标题栏玻璃，2026-12-06）
+
+用户 m11854 的三条：竖屏视频被拉扁、标签栏玻璃偏灰黑、顶部标题栏要像底部一样是玻璃且固定。
+
+### 本轮改了什么
+
+- **竖屏视频**：`MediaPlayerScreen.kt` 不再用「容器上报的宽高比」算舞台尺寸——竖屏录像常把容器写成 1920×1080 + rotation=90，
+  算出来就是扁的。改成 `Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black))` 装 `PlayerSurface(fillMaxSize)`，
+  由 SurfaceView 自己按视频原始比例做 FIT 居中，比例不对的部分留黑边，这正是用户提的「加黑色背景保证比例」。
+  `MediaPlayerViewModel` 里对 `MediaController` 设 `videoScalingMode` 的那行删掉了（控制器没有这个属性，编译期就报 Unresolved reference）。
+- **标签栏去灰**：`Glass.kt` 的 `tintAlpha` 0.30 → **0.38**，`chromaMultiplier(1.40f)` → **1.12f**，并**移除 `contrast(0.05f)`**；
+  `liquidOptics` 的下缘暗线 0.12 → 0.06、内缩暗环 0.06 → 0.03。灰黑感主要来自 1.40 的色度放大叠加 0.05 对比增量。
+- **顶部标题栏玻璃且固定**：新增 `GlassScreen` 骨架（`ui/components/Glass.kt`），滚动容器当采样源，标题栏画在它外层；
+  书架、最近、设置三页全部接入；`IosLargeTitleHeader` 与 `SelectionHeader` 新增 `paintBackground` 开关，标题栏自身不再重复铺底；
+  块高统一 `GlassHeaderBlockHeight = 84.dp`（与书架的 `SELECTION_HEADER_HEIGHT` 同值，切换多选不跳版）。
+
+### 命令与结果
+
+```bash
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+- 单元测试：**335 个 / 49 个测试类 / 0 失败**（截图重新落到 `app/build/screenshots/`，共 35 张）。
+- Lint：**0 errors / 1 warning**（`ObsoleteSdkInt`，自适应图标目录的已知误报）。
+- APK：`app/build/outputs/apk/debug/app-debug.apk`，**22,820,614 字节（21.77 MiB）**。
+
+### 截图核对
+
+- `01-shelf-list-light.png` / `03-shelf-list-dark.png`：标题栏下沿发丝线清楚，分段控件与列表从标题栏下方开始，没有压字。
+- `31-shelf-selection.png`：多选态与普通态的分段控件、卡片 Y 坐标一致（标题栏 84dp 对齐）。
+- `32-glass-overlap.png` / `33-glass-chrome.png`：玻璃开启时标题栏与标签栏都是磨砂+高光，列表滚到栏下能看到字被糊开。
+- `05-shelf-empty.png`：空态回到垂直居中，标题栏不再压住「0 本」。
+- `23-media-video-portrait.png`：竖屏视频页面改成整块黑舞台，字幕贴在黑区底部。
+
+### 未验证
+
+- 真机 SurfaceView 的实际 FIT 结果、以及 MIUI/HyperOS 上 `RenderEffect` 的模糊强度（离屏能跑，真机需手感确认）。
+- 首页标题栏玻璃在滚动中的实时采样帧率（离屏是静态帧）。

@@ -85,12 +85,16 @@ import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import io.github.galizhajidanbaofan.plainpage.ui.components.frostedSurface
 import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.unit.Dp
 
 /**
  * 多选标题栏的高度：等于 IosLargeTitleHeader 的「12dp 上边距 + 34sp 大标题 + 2dp + 副标题」。
  * 换多选时高度不变，列表才不会跳。
  */
-private val SELECTION_HEADER_HEIGHT = 75.dp
+private val SELECTION_HEADER_HEIGHT = 84.dp
 
 /** 内容左右留白：iOS 的 insetGrouped 是 16dp，整个外壳共用这一个基准。 */
 private val PAGE_MARGIN = 16.dp
@@ -169,82 +173,164 @@ fun ShelfScreen(
         selectedIds = if (book.id in selectedIds) selectedIds - book.id else selectedIds + book.id
     }
 
+    // 标题栏不占布局行：它浮在内容之上，列表从它身下滚过去，玻璃才能真的采样到像素。
+    // 多选时只换标题栏内容，高度不变（规则 1）。
+    val headerHeight = io.github.galizhajidanbaofan.plainpage.ui.components.glassHeaderPadding(
+        SELECTION_HEADER_HEIGHT,
+    )
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (selectionMode) {
-                SelectionHeader(
-                    count = selectedIds.size,
-                    onCancel = { selectedIds = emptySet() },
-                    onCategory = { batchCategoryOpen = true },
-                    onDelete = { pendingDeleteMany = selectedBooks },
-                )
-            } else {
-            IosLargeTitleHeader(
-                title = stringResource(R.string.shelf_title),
-                subtitle = stringResource(R.string.shelf_kicker_count, books.size),
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = if (importing) {
-                                stringResource(R.string.shelf_importing)
-                            } else {
-                                stringResource(R.string.shelf_import)
-                            },
-                            style = styles.rowTitle.copy(fontSize = 17.sp),
-                            color = if (importing) tokens.textSecondary else tokens.accent,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !importing, onClick = openPicker)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
-                    }
-                },
-            )
-            }
-            // 注意：分段控件和筛选条**不能**跟着多选一起收起。
-            // 它们的高度正是「切到多选时列表不会上跳」的那一段；收起来就会像页面被顶满。
-            Spacer(modifier = Modifier.height(10.dp))
-            IosSegmentedControl(
-                options = listOf(
-                    stringResource(R.string.layout_list),
-                    stringResource(R.string.layout_grid),
-                ),
-                selectedIndex = layout.ordinal,
-                onSelect = { index -> onLayoutChange(ShelfLayout.entries[index]) },
-            )
-            if (filters.size > 1) {
-                Spacer(modifier = Modifier.height(10.dp))
-                FilterChips(filters = filters, active = activeFilter, onSelect = onFilterSelect)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            if (books.isEmpty()) {
-                EmptyShelf(onImport = openPicker, modifier = Modifier.fillMaxSize())
-            } else {
-                when (layout) {
-                    ShelfLayout.LIST -> BookList(
-                        books = books,
-                        loadCover = loadCover,
-                        selectedIds = selectedIds,
-                        selectionMode = selectionMode,
-                        onOpen = onOpen,
-                        onToggleSelection = toggleSelection,
-                        onRequestDelete = { pendingDelete = it },
-                        onRequestCategory = { categoryTarget = it },
+        io.github.galizhajidanbaofan.plainpage.ui.components.GlassScreen(
+            header = {
+                if (selectionMode) {
+                    SelectionHeader(
+                        count = selectedIds.size,
+                        onCancel = { selectedIds = emptySet() },
+                        onCategory = { batchCategoryOpen = true },
+                        onDelete = { pendingDeleteMany = selectedBooks },
+                        paintBackground = false,
                     )
-
-                    ShelfLayout.GRID -> BookGrid(
-                        books = books,
-                        loadCover = loadCover,
-                        selectedIds = selectedIds,
-                        selectionMode = selectionMode,
-                        onOpen = onOpen,
-                        onToggleSelection = toggleSelection,
-                        onRequestDelete = { pendingDelete = it },
-                        onRequestCategory = { categoryTarget = it },
+                } else {
+                    IosLargeTitleHeader(
+                        title = stringResource(R.string.shelf_title),
+                        subtitle = stringResource(R.string.shelf_kicker_count, books.size),
+                        paintBackground = false,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (importing) {
+                                        stringResource(R.string.shelf_importing)
+                                    } else {
+                                        stringResource(R.string.shelf_import)
+                                    },
+                                    style = styles.rowTitle.copy(fontSize = 17.sp),
+                                    color = if (importing) tokens.textSecondary else tokens.accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !importing, onClick = openPicker)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                )
+                            }
+                        },
                     )
                 }
-            }
-        }
+            },
+            content = { contentModifier ->
+                val leading: LazyListScope.() -> Unit = {
+                    item(key = "segments") {
+                        Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                            IosSegmentedControl(
+                                options = listOf(
+                                    stringResource(R.string.layout_list),
+                                    stringResource(R.string.layout_grid),
+                                ),
+                                selectedIndex = layout.ordinal,
+                                onSelect = { index -> onLayoutChange(ShelfLayout.entries[index]) },
+                            )
+                        }
+                    }
+                    if (filters.size > 1) {
+                        item(key = "filters") {
+                            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                                FilterChips(
+                                    filters = filters,
+                                    active = activeFilter,
+                                    onSelect = onFilterSelect,
+                                )
+                            }
+                        }
+                    }
+                }
+                val leadingGrid: LazyGridScope.() -> Unit = {
+                    item(key = "segments", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                            IosSegmentedControl(
+                                options = listOf(
+                                    stringResource(R.string.layout_list),
+                                    stringResource(R.string.layout_grid),
+                                ),
+                                selectedIndex = layout.ordinal,
+                                onSelect = { index -> onLayoutChange(ShelfLayout.entries[index]) },
+                            )
+                        }
+                    }
+                    if (filters.size > 1) {
+                        item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+                            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                                FilterChips(
+                                    filters = filters,
+                                    active = activeFilter,
+                                    onSelect = onFilterSelect,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (books.isEmpty()) {
+                    Column(
+                        modifier = contentModifier
+                            .padding(top = headerHeight)
+                            .verticalScroll(rememberScrollState())
+                            .fillMaxSize(),
+                    ) {
+                        Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                            IosSegmentedControl(
+                                options = listOf(
+                                    stringResource(R.string.layout_list),
+                                    stringResource(R.string.layout_grid),
+                                ),
+                                selectedIndex = layout.ordinal,
+                                onSelect = { index -> onLayoutChange(ShelfLayout.entries[index]) },
+                            )
+                        }
+                        if (filters.size > 1) {
+                            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                                FilterChips(
+                                    filters = filters,
+                                    active = activeFilter,
+                                    onSelect = onFilterSelect,
+                                )
+                            }
+                        }
+                        EmptyShelf(
+                            onImport = openPicker,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 420.dp),
+                        )
+                    }
+                } else {
+                    when (layout) {
+                        ShelfLayout.LIST -> BookList(
+                            books = books,
+                            loadCover = loadCover,
+                            selectedIds = selectedIds,
+                            selectionMode = selectionMode,
+                            onOpen = onOpen,
+                            onToggleSelection = toggleSelection,
+                            onRequestDelete = { pendingDelete = it },
+                            onRequestCategory = { categoryTarget = it },
+                            modifier = contentModifier,
+                            topPadding = headerHeight,
+                            leading = leading,
+                        )
+
+                        ShelfLayout.GRID -> BookGrid(
+                            books = books,
+                            loadCover = loadCover,
+                            selectedIds = selectedIds,
+                            selectionMode = selectionMode,
+                            onOpen = onOpen,
+                            onToggleSelection = toggleSelection,
+                            onRequestDelete = { pendingDelete = it },
+                            onRequestCategory = { categoryTarget = it },
+                            modifier = contentModifier,
+                            topPadding = headerHeight,
+                            leading = leadingGrid,
+                        )
+                    }
+                }
+            },
+        )
     }
 
     categoryTarget?.let { book ->
@@ -337,6 +423,7 @@ private fun SelectionHeader(
     onCancel: () -> Unit,
     onCategory: () -> Unit,
     onDelete: () -> Unit,
+    paintBackground: Boolean = true,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -348,7 +435,11 @@ private fun SelectionHeader(
         modifier = Modifier
             .fillMaxWidth()
             .then(
-                if (glass) Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.90f) else Modifier,
+                if (glass && paintBackground) {
+                    Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.90f)
+                } else {
+                    Modifier
+                },
             )
             .statusBarsPadding()
             .height(SELECTION_HEADER_HEIGHT),
@@ -419,12 +510,21 @@ private fun BookList(
     onToggleSelection: (Book) -> Unit,
     onRequestDelete: (Book) -> Unit,
     onRequestCategory: (Book) -> Unit,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+    leading: LazyListScope.() -> Unit = {},
 ) {
     val tokens = LocalThemeTokens.current
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 96.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = PAGE_MARGIN,
+            top = topPadding + 8.dp,
+            end = PAGE_MARGIN,
+            bottom = 96.dp,
+        ),
     ) {
+        leading()
         items(books, key = { it.id }) { book ->
             val index = books.indexOf(book)
             BookListRow(
@@ -580,16 +680,25 @@ private fun BookGrid(
     onToggleSelection: (Book) -> Unit,
     onRequestDelete: (Book) -> Unit,
     onRequestCategory: (Book) -> Unit,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
+    leading: LazyGridScope.() -> Unit = {},
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 96.dp),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = PAGE_MARGIN,
+            top = topPadding + 8.dp,
+            end = PAGE_MARGIN,
+            bottom = 96.dp,
+        ),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        leading()
         items(books, key = { it.id }) { book ->
             var menuOpen by remember { mutableStateOf(false) }
             val selected = book.id in selectedIds

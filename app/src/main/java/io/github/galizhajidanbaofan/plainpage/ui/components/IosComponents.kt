@@ -180,6 +180,7 @@ fun IosLargeTitleHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
+    paintBackground: Boolean = true,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -188,7 +189,7 @@ fun IosLargeTitleHeader(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (glass) {
+                if (glass && paintBackground) {
                     Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.90f)
                 } else {
                     Modifier

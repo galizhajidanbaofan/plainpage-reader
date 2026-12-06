@@ -22,6 +22,15 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
+import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+import androidx.compose.foundation.layout.height
 
 /**
  * 液态玻璃（liquid glass）。
@@ -84,7 +93,7 @@ fun Modifier.liquidGlass(
     tintColor: Color,
     enabled: Boolean,
     cornerRadius: Dp = 0.dp,
-    tintAlpha: Float = 0.30f,
+    tintAlpha: Float = 0.38f,
     fallbackAlpha: Float = 0.16f,
 ): Modifier = if (!enabled) {
     this
@@ -103,9 +112,9 @@ fun Modifier.liquidGlass(
                 tint(tintColor.copy(alpha = tintAlpha))
                 shape(RoundedCornerShape(cornerRadius))
                 // 参考稿的观感来自「高饱和 + 微增益对比」：模糊后的背景不能发灰。
-                chromaMultiplier(1.40f)
-                // contrast 是 -1..1 的增量，不是倍数。
-                contrast(0.05f)
+                // 之前 1.40 + contrast(0.05) 会把浅色底压成灰调，标签栏看起来「脏」。
+                // 现在只保留一点点饱和度，颜色交给后面的 tint 和白高光。
+                chromaMultiplier(1.12f)
             },
         ).liquidOptics(cornerRadius)
 }
@@ -171,14 +180,14 @@ fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
                 strokeWidth = 1.5f,
             )
             drawLine(
-                color = Color.Black.copy(alpha = 0.12f),
+                color = Color.Black.copy(alpha = 0.06f),
                 start = Offset(0f, size.height - 0.75f),
                 end = Offset(size.width, size.height - 0.75f),
                 strokeWidth = 1.5f,
             )
             // 内缩一圈的极淡暗环，读起来像玻璃边缘的折射。
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.06f),
+                color = Color.Black.copy(alpha = 0.03f),
                 topLeft = Offset(1.5f, 1.5f),
                 size = Size(size.width - 3f, size.height - 3f),
                 cornerRadius = CornerRadius(
@@ -190,3 +199,45 @@ fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
         }
     }
 }
+
+/**
+ * 顶部「玻璃标题栏 + 内容从下面滑过」的页面骨架。
+ *
+ * [content] 拿到的是**被采样的**修饰符：把它贴在滚动容器上，标题栏就能真的采样到
+ * 从自己身下滑过的列表像素。标题栏本身不放进采样节点，避免自采样。
+ * 内容容器记得自己留出 [headerHeight] 的顶部内边距，否则第一行会被标题栏压住。
+ */
+@Composable
+fun GlassScreen(
+    header: @Composable () -> Unit,
+    content: @Composable (Modifier) -> Unit,
+    headerBlockHeight: Dp = GlassHeaderBlockHeight,
+) {
+    val glassOn = LocalAppearance.current.glass
+    val state = rememberGlassState()
+    val tokens = LocalThemeTokens.current
+    Box(modifier = Modifier.fillMaxSize()) {
+        content(Modifier.fillMaxSize().glassSource(state, glassOn))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(glassHeaderPadding(headerBlockHeight))
+                .then(
+                    if (glassOn) {
+                        Modifier.liquidGlass(state, tokens.card, true)
+                    } else {
+                        Modifier.background(tokens.card)
+                    },
+                ),
+        ) {
+            header()
+        }
+    }
+}
+
+/** 大标题栏（大标题 + 副标题）的块高度，不含状态栏；与书架的选择栏对齐。 */
+val GlassHeaderBlockHeight: Dp = 84.dp
+
+@Composable
+fun glassHeaderPadding(headerHeight: Dp): Dp =
+    WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + headerHeight

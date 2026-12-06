@@ -188,6 +188,7 @@ class MediaPlayerViewModel(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     durationMs = created.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: durationMs
+                    // 画面按真实比例缩放、多余部分补黑边：竖屏视频不再被拉扁。
                     applySubtitleSelection(created)
                 }
                 if (playbackState == Player.STATE_ENDED) {

@@ -82,15 +82,29 @@
 设置 → 界面 → 玻璃效果。开启后导航栏与标签栏换成玻璃材质：
 
 - **基底**：`liquidGlass()` 先铺一层很薄的兜底底色（`card × 0.16`，拿不到模糊时保证文字还能读），
-  再叠 Haze 的背景模糊，玻璃自身 tint 只有 0.30——两者加起来约 0.45。**不要再把底色加厚**：
+  再叠 Haze 的背景模糊，玻璃自身 tint 只有 0.38——两者加起来约 0.54。**不要再把底色加厚**：
   第一次做的时候底色用了 0.88，模糊被整层盖住，真机上只看得出「颜色变了」；
 - **光学层**：`liquidOptics()` 画 45° 对角高光（0.30 → 0.02 → 0 → 0.02 → 0.26）、上缘 1.5px 亮线、
   下缘 1.5px 暗沿、左右各 6dp 的边缘折射带、内缩 1.5px 的淡暗环，读起来像「一块有厚度的玻璃」；
-- **色彩**：`GlassStyle.regular` 上加了 `chromaMultiplier(1.40f)` 与 `contrast(0.05f)`，
+- **色彩**：`GlassStyle.regular` 上加了 `chromaMultiplier(1.12f)`（**不再加 `contrast`**：增量叠加会把浅色底压成灰调，用户实测说过「偏灰黑」），
   模糊后的背景不发灰（`contrast` 是 -1..1 的增量，传 1.06 会直接抛 IllegalArgumentException）；
 - **安全区**：导航栏 `statusBarsPadding()`、标签栏 `navigationBarsPadding()`，页面上端不再被状态栏压住；
 - **叠放**：标签栏不再占一行布局，而是 `Box` 里叠在内容之上，内容可以滚到栏下面（`docs/screenshots/32-glass-overlap.png`）；
 - 关掉就回到实心 `surface`，行为一样、只是材质不同；状态存在 `AppearanceState.glass`。
+
+### 顶部标题栏也是玻璃（不随内容滚动）
+
+`ui/components/Glass.kt` 的 `GlassScreen(header, content, headerBlockHeight)` 是骨架：
+
+- `content` 拿到 `Modifier.fillMaxSize().glassSource(state, glassOn)`，必须贴在滚动容器上——它就是采样源；
+- `header` 画在采样节点**外面**，`.height(glassHeaderPadding(headerBlockHeight))` + `liquidGlass(state, tokens.card, glassOn)`，
+  所以标题栏不动、列表从它身下滑过去，模糊是真采样；
+- 大标题栏块高 `GlassHeaderBlockHeight = 84.dp`（12dp 顶距 + 34sp 标题 + 2dp + 副标题），
+  书架的选择栏 `SELECTION_HEADER_HEIGHT` 取同一个值，切换多选时的高度不变（规则 1）；
+- 内容容器自己留 `glassHeaderPadding(headerBlockHeight)` 的顶部内边距，否则第一行会被压在玻璃下面；
+- 玻璃关掉时 `GlassScreen` 退回 `Modifier.background(tokens.card)`，标题栏底色仍然是实心卡片色。
+
+书架、最近、设置三页已经全部换成这个骨架。
 
 **观感参考**：`https://gitee.com/greyd097/yzrt`（纯 CSS 液态玻璃）。那个仓库是 GPL-2.0，
 这里没有拷贝它的代码或资源，只按公开的视觉原理重画；坐标、比例、透明度都按字宽/栏高重新算。

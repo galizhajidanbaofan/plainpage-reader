@@ -33,6 +33,9 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.IosSwitch
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingTheme
+import io.github.galizhajidanbaofan.plainpage.ui.components.GlassScreen
+import io.github.galizhajidanbaofan.plainpage.ui.components.GlassHeaderBlockHeight
+import androidx.compose.foundation.layout.padding
 
 /**
  * 设置。按 iOS「设置」的 insets 分组组织：小标题 + 白卡 + 发丝线，
@@ -61,12 +64,19 @@ fun SettingsScreen(
     }
 
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
+        GlassScreen(
+            header = {
+                IosLargeTitleHeader(
+                    title = stringResource(R.string.nav_settings),
+                    paintBackground = false,
+                )
+            },
+            content = { contentModifier ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+            modifier = contentModifier
+                .verticalScroll(rememberScrollState())
+                .padding(top = GlassHeaderBlockHeight),
         ) {
-            IosLargeTitleHeader(title = stringResource(R.string.nav_settings))
 
             IosSectionHeader(text = stringResource(R.string.settings_reading_theme))
             IosSegmentedControl(
@@ -153,6 +163,8 @@ fun SettingsScreen(
             // 玻璃标签栏是浮在内容之上的，末尾留出它的高度，最后一条才不会被挡住。
             Spacer(modifier = Modifier.height(TAB_BAR_CLEARANCE))
         }
+            },
+        )
     }
 }
 
