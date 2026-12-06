@@ -55,6 +55,8 @@ import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.data.importing.ImportRejection
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
+import io.github.galizhajidanbaofan.plainpage.domain.model.Category
+import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryMessage
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryViewModel
@@ -106,6 +108,11 @@ fun PlainPageApp() {
     val recent by libraryViewModel.recent.collectAsStateWithLifecycle()
     val importing by libraryViewModel.importing.collectAsStateWithLifecycle()
     val message by libraryViewModel.message.collectAsStateWithLifecycle()
+    val filters by libraryViewModel.filters.collectAsStateWithLifecycle()
+    val activeFilter by libraryViewModel.filter.collectAsStateWithLifecycle()
+    val categories by libraryViewModel.categories.collectAsStateWithLifecycle()
+    val assignments by libraryViewModel.assignments.collectAsStateWithLifecycle()
+    val categoryDuplicate by libraryViewModel.categoryDuplicate.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = message?.let { libraryMessageText(it) }
@@ -142,6 +149,11 @@ fun PlainPageApp() {
                     recent = recent,
                     importing = importing,
                     onOpenBook = openBook,
+                    filters = filters,
+                    activeFilter = activeFilter,
+                    categories = categories,
+                    assignments = assignments,
+                    categoryDuplicate = categoryDuplicate,
                     modifier = Modifier.padding(innerPadding),
                 )
             }
@@ -201,6 +213,11 @@ private fun PlainPageNavHost(
     recent: List<Book>,
     importing: Boolean,
     onOpenBook: (Book) -> Unit,
+    filters: List<ShelfFilter>,
+    activeFilter: ShelfFilter,
+    categories: List<Category>,
+    assignments: Map<Long, Set<Long>>,
+    categoryDuplicate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // 底部导航之间的切换：短促淡入淡出。不设这些默认值的话，
@@ -229,6 +246,15 @@ private fun PlainPageNavHost(
                 onLayoutChange = { layout ->
                     onAppearanceChange(appearance.copy(shelfLayout = layout))
                 },
+                filters = filters,
+                activeFilter = activeFilter,
+                onFilterSelect = libraryViewModel::selectFilter,
+                categories = categories,
+                assignedCategoryIds = { book -> assignments[book.id].orEmpty() },
+                onAssignCategory = libraryViewModel::assignCategory,
+                onCreateCategory = libraryViewModel::createCategory,
+                categoryDuplicate = categoryDuplicate,
+                onClearCategoryError = libraryViewModel::clearCategoryError,
             )
         }
         composable(Destination.RECENT.route) {

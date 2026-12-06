@@ -1,6 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.domain.repository
 
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
+import io.github.galizhajidanbaofan.plainpage.domain.model.Category
 import io.github.galizhajidanbaofan.plainpage.domain.model.ReadingLocation
 import kotlinx.coroutines.flow.Flow
 
@@ -41,4 +42,21 @@ interface BookRepository {
 
     /** 记录封面缓存文件的绝对路径；null 表示没有封面。 */
     suspend fun setCover(id: Long, coverPath: String?)
+
+    /** 全部分类，按名字排序。 */
+    fun observeCategories(): Flow<List<Category>>
+
+    /** 每本书归属的分类 id 集合（书架筛选用，一次读完避免 N+1）。 */
+    fun observeBookCategories(): Flow<Map<Long, Set<Long>>>
+
+    /** 新建分类，返回自增 id；名字重复由上层先校验。 */
+    suspend fun createCategory(name: String): Long
+
+    suspend fun renameCategory(id: Long, name: String)
+
+    /** 删分类；关联行由外键级联删除，书本身不动。 */
+    suspend fun deleteCategory(id: Long)
+
+    /** 覆盖某本书的分类归属（先清后插，调用方给的就是最终状态）。 */
+    suspend fun setBookCategories(bookId: Long, categoryIds: Set<Long>)
 }

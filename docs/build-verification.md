@@ -926,3 +926,47 @@ JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=$WS/.toolchain/tmp \
 - 玻璃效果的观感、以及「内容是否从栏下滚过」都没在真机上看过；目前标签栏与内容仍是上下排布（没有真正叠上去），所以玻璃看起来偏「半透明白条」而不是 iOS 那种内容透视。
 - 视频画中画的自动进入依赖系统版本与厂商策略，只能在设备上确认。
 - 白蓝图标在启动器里的实际裁剪（圆角/圆形/主题图标）未验证。
+
+## 第二十一轮实测（自建分类 + 筛选，2026-12-06）
+
+### 命令
+
+```bash
+export JAVA_HOME=/c/Users/19853/Documents/deepseek-harness/default-workspace/.toolchain/jdk21
+export ANDROID_HOME=/c/Users/19853/Documents/deepseek-harness/default-workspace/.toolchain
+export ANDROID_USER_HOME=/c/Users/19853/Documents/deepseek-harness/default-workspace/.toolchain/android-home
+export GRADLE_USER_HOME=/c/Users/19853/Documents/deepseek-harness/default-workspace/.toolchain/gradle-home
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+### 结果
+
+| 项目 | 结果 |
+| --- | --- |
+| 单测 | 327 个，45 个类，0 失败 0 跳过 |
+| Lint | 0 error / 1 warning（`ObsoleteSdkInt`） |
+| APK（debug） | 21,732,989 字节（20.73 MiB） |
+| 新增截图 | `29-shelf-filters.png`（筛选 chip） |
+
+### 改了什么
+
+1. **新表**：`categories(id, name, createdAt)`、`book_categories(bookId, categoryId)`（复合主键 + 两个 CASCADE 外键 + `categoryId` 索引）。
+2. **迁移**：`PlainPageDatabase` 版本 1 → 2，`MIGRATION_1_2` 只建表建索引，`books` 一行未动；**没有**用 `fallbackToDestructiveMigration`，用户的阅读进度与封面都留着。
+3. **纯逻辑**：`domain/model/Category.kt` 里的 `ShelfFilters`（`sanitizeName` / `isDuplicate` / `apply` / `available`）+ `ShelfFilter` 密封接口（`All` / `Format` / `ByCategory`）。
+4. **状态**：`LibraryViewModel` 用 `combine(books, assignments, filter)` 得到过滤后的 `shelf`；`filters` 只列书架上真实存在的格式；分类被删时把失效筛选复位成 `All`。
+5. **UI**：书架标题下一排横向滚动 chip；行菜单加「分类…」，对话框内勾选即写库、可新建分类、重名时输入框转红；设置里删掉玻璃开关的解说小字。
+
+### 坑表
+
+1. **`@Entity` 复合主键要写成 `primaryKeys = ["bookId", "categoryId"]`**，且两个 `ForeignKey` 都要显式给 `onDelete = CASCADE`，否则删分类会留下孤儿关联行。
+2. **`BookFormat.label` 是扩展属性不是函数**，`filter.format.label()` 会报 `Expression 'label' of type 'String' cannot be invoked as a function`。
+3. **`Arrangement` 的 import 被上一次脚本顺手删掉**：Compose 的 `Arrangement.spacedBy` 一用就 `Unresolved reference 'Arrangement'`，改代码时别用 `replace` 盲删 import 行。
+4. **分类名清洗的期望值要写清楚**：`"  技术\n书  "` 清洗后是 `"技术 书"`（换行当空格、连续空白合并），不是 `"技术书"`。测试先写了后者，实现却是前者——最后按「换行→空格」的直觉定案，测试跟着改。
+5. **`capture()` 在本项目不存在**：截图统一走 `compose.onRoot().captureRoboImage("build/screenshots/xxx.png")`。
+
+### 本轮未验证
+
+- 分类的增删改在真机上的观感（对话框高度、长名字分类的截断）。
+- Room 迁移在**已有 v1 数据库**的设备上实际执行——单测只验了逻辑，没有跑 instrumentation 迁移测试。
+- 筛选与「最近阅读」页是否要共享分类（当前只有资料库有筛选）。

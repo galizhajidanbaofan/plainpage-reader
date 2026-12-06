@@ -111,7 +111,6 @@ fun SettingsScreen(
             IosListCard {
                 IosRow(
                     title = stringResource(R.string.settings_glass),
-                    subtitle = stringResource(R.string.settings_glass_note),
                     trailing = {
                         IosSwitch(
                             checked = appearance.glass,

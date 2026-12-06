@@ -56,7 +56,6 @@
     <string name="settings_license_value">Apache-2.0</string>
     <string name="settings_interface">界面</string>
     <string name="settings_glass">玻璃效果</string>
-    <string name="settings_glass_note">导航栏与标签栏使用半透明材质（不是真背景模糊）</string>
     <string name="settings_reading_theme">阅读主题</string>
     <string name="settings_shelf_layout">资料布局</string>
     <string name="settings_reading_mode">翻页方式</string>
@@ -86,4 +85,10 @@
 
     <string name="media_subtitles_on">字幕 · 开</string>
     <string name="media_subtitles_off">字幕 · 关</string>
+    <string name="shelf_filter_all">全部</string>
+    <string name="shelf_categories_assign">分类…</string>
+    <string name="shelf_category_new_hint">新建分类</string>
+    <string name="shelf_category_create">添加</string>
+    <string name="shelf_category_duplicate">这个分类名已经用过</string>
+    <string name="action_done">完成</string>
 </resources>

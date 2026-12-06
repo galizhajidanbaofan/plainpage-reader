@@ -129,6 +129,43 @@ class ShelfScreenshotTest {
     @Test
     fun shelfEmpty() = render(ShelfLayout.LIST, ThemeTokensCatalog.Light, emptyList(), "05-shelf-empty.png")
 
+    /**
+     * 筛选 chip 的样子：全部 / 按格式 / 自建分类，当前选中「技术书」。
+     * 这里只验版式——分类数据来自 ViewModel，截图测试直接喂假数据。
+     */
+    @Test
+    fun shelfFilters() {
+        val categories = listOf(
+            io.github.galizhajidanbaofan.plainpage.domain.model.Category(1, "技术书"),
+            io.github.galizhajidanbaofan.plainpage.domain.model.Category(2, "通勤读"),
+        )
+        compose.setContent {
+            PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                ShelfScreen(
+                    layout = ShelfLayout.LIST,
+                    books = books,
+                    loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                    importing = false,
+                    onImport = {},
+                    onOpen = {},
+                    onDelete = {},
+                    filters = listOf(
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.All,
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.Format(BookFormat.EPUB),
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.Format(BookFormat.TXT),
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.Format(BookFormat.PDF),
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.ByCategory(1, "技术书"),
+                        io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.ByCategory(2, "通勤读"),
+                    ),
+                    activeFilter = io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter.ByCategory(1, "技术书"),
+                    categories = categories,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/29-shelf-filters.png")
+    }
+
     /** 文档类格式（DOCX / Markdown / HTML）在书架上的样子：没有封面，回落成纸面首字样张。 */
     @Test
     fun shelfDocuments() {

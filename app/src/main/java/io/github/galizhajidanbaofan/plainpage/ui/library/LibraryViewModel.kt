@@ -14,13 +14,18 @@ import io.github.galizhajidanbaofan.plainpage.data.media.MediaMetadataReader
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.model.Book
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
+import io.github.galizhajidanbaofan.plainpage.domain.model.Category
+import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter
+import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilters
 import io.github.galizhajidanbaofan.plainpage.domain.model.MediaKind
 import io.github.galizhajidanbaofan.plainpage.domain.repository.BookRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,10 +52,44 @@ class LibraryViewModel(
 
     init {
         backfillCovers()
+        viewModelScope.launch {
+            // 分类被删掉后，指向它的筛选会变成空列表，及时退回「全部」。
+            categories.collect { cats ->
+                val active = _filter.value
+                if (active is ShelfFilter.ByCategory && cats.none { it.id == active.categoryId }) {
+                    _filter.value = ShelfFilter.All
+                }
+            }
+        }
     }
 
-    val shelf: StateFlow<List<Book>> = bookRepository.observeShelf()
+    private val allBooks: Flow<List<Book>> = bookRepository.observeShelf()
+
+    /** 全部分类（用户自建）。 */
+    val categories: StateFlow<List<Category>> = bookRepository.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /** 每本书归属的分类 id，与书架一起参与筛选，避免 UI 再查一次库。 */
+    val assignments: StateFlow<Map<Long, Set<Long>>> = bookRepository.observeBookCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    private val _filter = MutableStateFlow<ShelfFilter>(ShelfFilter.All)
+
+    /** 当前筛选；默认「全部」，格式与分类是两套并列的筛选项。 */
+    val filter: StateFlow<ShelfFilter> = _filter.asStateFlow()
+
+    val filters: StateFlow<List<ShelfFilter>> = combine(allBooks, categories) { books, cats ->
+        ShelfFilters.available(books, cats)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), listOf(ShelfFilter.All))
+
+    val shelf: StateFlow<List<Book>> = combine(allBooks, assignments, _filter) { books, assigned, active ->
+        ShelfFilters.apply(books, assigned, active)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    private val _categoryDuplicate = MutableStateFlow(false)
+
+    /** 新建分类重名时为 true，UI 在输入框下提示。 */
+    val categoryDuplicate: StateFlow<Boolean> = _categoryDuplicate.asStateFlow()
 
     val recent: StateFlow<List<Book>> = bookRepository.observeRecent(RECENT_LIMIT)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
@@ -169,6 +208,33 @@ class LibraryViewModel(
     }
 
     fun observeBook(bookId: Long) = bookRepository.observeBook(bookId)
+
+    /** 切换筛选条件（全部 / 格式 / 分类）。 */
+    fun selectFilter(filter: ShelfFilter) {
+        _filter.value = filter
+    }
+
+    /** 新建分类；重名不写库并点亮提示，交给用户改名。 */
+    fun createCategory(raw: String) {
+        val name = ShelfFilters.sanitizeName(raw) ?: return
+        if (ShelfFilters.isDuplicate(name, categories.value)) {
+            _categoryDuplicate.value = true
+            return
+        }
+        _categoryDuplicate.value = false
+        viewModelScope.launch { bookRepository.createCategory(name) }
+    }
+
+    fun clearCategoryError() {
+        _categoryDuplicate.value = false
+    }
+
+    /** 勾/取消某个分类：只改一条关联，避免覆盖别处刚做的修改。 */
+    fun assignCategory(book: Book, categoryId: Long, checked: Boolean) {
+        val current = assignments.value[book.id].orEmpty()
+        val next = if (checked) current + categoryId else current - categoryId
+        viewModelScope.launch { bookRepository.setBookCategories(book.id, next) }
+    }
 
     companion object {
         private const val RECENT_LIMIT = 20
