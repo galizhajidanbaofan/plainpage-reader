@@ -254,7 +254,7 @@ private fun BookList(
     val tokens = LocalThemeTokens.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 24.dp),
+        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 96.dp),
     ) {
         items(books, key = { it.id }) { book ->
             val index = books.indexOf(book)
@@ -396,7 +396,7 @@ private fun BookGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 24.dp),
+        contentPadding = PaddingValues(start = PAGE_MARGIN, end = PAGE_MARGIN, bottom = 96.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {

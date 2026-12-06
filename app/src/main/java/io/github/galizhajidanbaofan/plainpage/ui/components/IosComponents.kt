@@ -237,6 +237,7 @@ fun IosNavBar(
     onBack: (() -> Unit)? = null,
     backLabel: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
+    glassState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -244,7 +245,15 @@ fun IosNavBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (glass) Modifier.glassMaterial(true) else Modifier.background(tokens.surface)),
+            .then(
+                if (glass && glassState != null) {
+                    Modifier.glassOverlay(glassState, tokens.card.copy(alpha = 0.72f), enabled = true)
+                } else if (glass) {
+                    Modifier.glassMaterial(true)
+                } else {
+                    Modifier.background(tokens.surface)
+                },
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -427,6 +436,7 @@ fun IosTabBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    glassState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -434,7 +444,15 @@ fun IosTabBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (glass) Modifier.glassMaterial(true) else Modifier.background(tokens.surface))
+            .then(
+                if (glass && glassState != null) {
+                    Modifier.glassOverlay(glassState, tokens.card.copy(alpha = 0.72f), enabled = true)
+                } else if (glass) {
+                    Modifier.glassMaterial(true)
+                } else {
+                    Modifier.background(tokens.surface)
+                },
+            )
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(color = tokens.divider, thickness = 0.5.dp)

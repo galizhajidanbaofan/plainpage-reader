@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +73,15 @@ class LibraryViewModel(
     val shelf: StateFlow<List<Book>> = combine(allBooks, assignments, _filter) { books, assigned, active ->
         ShelfFilters.apply(books, assigned, active)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /** 每个分类下有几本书，分类管理页要显示。 */
+    val categoryCounts: StateFlow<Map<Long, Int>> = assignments
+        .map { assigned ->
+            val counts = mutableMapOf<Long, Int>()
+            assigned.values.forEach { ids -> ids.forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+            counts
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
     private val _categoryDuplicate = MutableStateFlow(false)
 
@@ -229,6 +239,29 @@ class LibraryViewModel(
         }
         _categoryDuplicate.value = false
         viewModelScope.launch { bookRepository.createCategory(name) }
+    }
+
+    /** 重命名分类；重名（排除自己）与空名都不写库。 */
+    fun renameCategory(id: Long, raw: String) {
+        val name = ShelfFilters.sanitizeName(raw) ?: return
+        if (ShelfFilters.isDuplicate(name, categories.value, exceptId = id)) {
+            _categoryDuplicate.value = true
+            return
+        }
+        _categoryDuplicate.value = false
+        viewModelScope.launch { bookRepository.renameCategory(id, name) }
+    }
+
+    /** 删分类。关联表是级联删除，书本身不受影响。 */
+    fun deleteCategory(id: Long) {
+        viewModelScope.launch {
+            bookRepository.deleteCategory(id)
+            // 当前正按这个分类筛选时退回「全部」，否则列表会突然空掉且无法解释。
+            val active = _filter.value
+            if (active is ShelfFilter.ByCategory && active.categoryId == id) {
+                _filter.value = ShelfFilter.All
+            }
+        }
     }
 
     fun clearCategoryError() {

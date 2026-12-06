@@ -31,6 +31,8 @@ class SettingsScreenshotTest {
         compose.setContent {
             PlainPageTheme(tokens = tokens) {
                 SettingsScreen(
+                    categoryCount = 4,
+                    onManageCategories = {},
                     appearance = AppearanceState(
                         theme = ReadingTheme.LIGHT,
                         shelfLayout = ShelfLayout.LIST,

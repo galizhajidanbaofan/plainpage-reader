@@ -1031,3 +1031,30 @@ because the return value of "LibraryViewModel.getCategories()" is null
 - 真机上的启动、图标裁剪与 chip 视觉（仍无连接设备；`adb devices` 为空）。
 - 分类对话框、玻璃效果在真机上的观感。
 - `MIGRATION_1_2` 的结构对齐逻辑只用单测覆盖（含「旧库少列多列」用例），没在真机旧库上跑过。
+
+## 第二十三轮实测（分类管理页 + Haze 玻璃，2026-12-06）
+
+命令：
+
+```bash
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+结果：BUILD SUCCESSFUL；331 个单测 / 48 个类，0 失败 0 跳过；lint 0 error / 1 warning（`ObsoleteSdkInt`，离线时版本类检查不出现）；APK 22,571,403 字节（21.53 MiB，随 Haze 两个模块上涨约 0.7 MiB）。
+
+改动：
+
+- 分类管理页 `ui/category/CategoryManagerScreen.kt` + 路由 `ROUTE_CATEGORIES`（设置 → 分类管理），重命名/删除/新建都直接写库；行内「删除」点一次即删（关联表级联，书不受影响）。
+- 删除当前筛选中的分类时，筛选自动复位「全部」。
+- 分类页不显示底部标签栏（与阅读页一致）。
+- 新增截图 `30-category-manager.png`。
+
+坑表：
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `No value passed for parameter 'onManageCategories'` | 给 `SettingsScreen` 加了必填参数，旧截图测试仍按老签名调用 | 测试补 `categoryCount = 4`、`onManageCategories = {}` |
+| `LibraryViewModel` 没有 rename/delete | 上一轮只加了「新建 + 分配」 | 视图模型补 `renameCategory(id, raw)`（重名排除自己）、`deleteCategory(id)`（含筛选复位） |
+
+未验证：对话框的深色观感、重命名后的 chip 顺序、设备端 Haze 玻璃观感。
+

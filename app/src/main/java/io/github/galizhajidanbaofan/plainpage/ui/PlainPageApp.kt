@@ -59,12 +59,16 @@ import io.github.galizhajidanbaofan.plainpage.domain.model.Category
 import io.github.galizhajidanbaofan.plainpage.domain.model.ShelfFilter
 import io.github.galizhajidanbaofan.plainpage.domain.model.BookFormat
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryMessage
+import io.github.galizhajidanbaofan.plainpage.ui.category.CategoryManagerScreen
 import io.github.galizhajidanbaofan.plainpage.ui.library.LibraryViewModel
 import io.github.galizhajidanbaofan.plainpage.ui.reader.ReaderScreen
 import io.github.galizhajidanbaofan.plainpage.ui.reader.media.MediaPlayerScreen
 import io.github.galizhajidanbaofan.plainpage.ui.reader.pdf.PdfReaderScreen
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosTab
+import androidx.compose.foundation.layout.WindowInsets
+import io.github.galizhajidanbaofan.plainpage.ui.components.glassSource
+import io.github.galizhajidanbaofan.plainpage.ui.components.rememberGlassState
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar
 import io.github.galizhajidanbaofan.plainpage.ui.recent.RecentScreen
 import io.github.galizhajidanbaofan.plainpage.ui.settings.SettingsScreen
@@ -90,6 +94,8 @@ private const val ROUTE_READER_PATTERN = "$ROUTE_READER/{$ARG_BOOK_ID}"
 
 private fun readerRoute(bookId: Long) = "$ROUTE_READER/$bookId"
 
+private const val ROUTE_CATEGORIES = "categories"
+
 @Composable
 fun PlainPageApp() {
     // 阶段 1：外观状态暂存内存；阶段 2 换成 AppearanceRepository + DataStore。
@@ -113,6 +119,12 @@ fun PlainPageApp() {
     val categories by libraryViewModel.categories.collectAsStateWithLifecycle()
     val assignments by libraryViewModel.assignments.collectAsStateWithLifecycle()
     val categoryDuplicate by libraryViewModel.categoryDuplicate.collectAsStateWithLifecycle()
+    // 分类管理页要显示「每类几本」，从书-分类关联反算，避免再加一个 DAO 查询。
+    val categoryCounts = remember(assignments) {
+        val counts = mutableMapOf<Long, Int>()
+        assignments.values.forEach { ids -> ids.forEach { counts[it] = (counts[it] ?: 0) + 1 } }
+        counts
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val messageText = message?.let { libraryMessageText(it) }
@@ -128,34 +140,49 @@ fun PlainPageApp() {
 
     PlainPageTheme(tokens = tokens) {
         CompositionLocalProvider(LocalAppearance provides appearance) {
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val route = backStackEntry?.destination?.route
+            // 阅读页全屏，不显示底部导航
+            val showTabBar = route?.startsWith(ROUTE_READER) != true && route != ROUTE_CATEGORIES
+            // 玻璃要「采样身后的内容」，所以标签栏必须叠在内容之上，而不是占一行布局。
+            val glassState = rememberGlassState()
+            val glassOn = appearance.glass && showTabBar
+
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                bottomBar = {
-                    val backStackEntry by navController.currentBackStackEntryAsState()
-                    val route = backStackEntry?.destination?.route
-                    // 阅读页全屏，不显示底部导航
-                    if (route?.startsWith(ROUTE_READER) != true) {
-                        PlainPageBottomBar(navController = navController, currentRoute = route)
-                    }
-                },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
             ) { innerPadding ->
-                PlainPageNavHost(
-                    navController = navController,
-                    container = container,
-                    appearance = appearance,
-                    onAppearanceChange = { appearance = it },
-                    libraryViewModel = libraryViewModel,
-                    shelf = shelf,
-                    recent = recent,
-                    importing = importing,
-                    onOpenBook = openBook,
-                    filters = filters,
-                    activeFilter = activeFilter,
-                    categories = categories,
-                    assignments = assignments,
-                    categoryDuplicate = categoryDuplicate,
-                    modifier = Modifier.padding(innerPadding),
-                )
+                Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    PlainPageNavHost(
+                        navController = navController,
+                        container = container,
+                        appearance = appearance,
+                        onAppearanceChange = { appearance = it },
+                        libraryViewModel = libraryViewModel,
+                        shelf = shelf,
+                        recent = recent,
+                        importing = importing,
+                        onOpenBook = openBook,
+                        filters = filters,
+                        activeFilter = activeFilter,
+                        categories = categories,
+                        assignments = assignments,
+                        categoryDuplicate = categoryDuplicate,
+                        categoryCounts = categoryCounts,
+                        onManageCategories = { navController.navigate(ROUTE_CATEGORIES) },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .glassSource(glassState, glassOn),
+                    )
+                    if (showTabBar) {
+                        PlainPageBottomBar(
+                            navController = navController,
+                            currentRoute = route,
+                            glassState = if (glassOn) glassState else null,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
             }
         }
     }
@@ -183,12 +210,19 @@ private fun importRejectionText(reason: ImportRejection): String = when (reason)
  * 三个去处的语义足够清楚，不需要额外的墨线或抬升块。
  */
 @Composable
-private fun PlainPageBottomBar(navController: NavHostController, currentRoute: String?) {
+private fun PlainPageBottomBar(
+    navController: NavHostController,
+    currentRoute: String?,
+    glassState: dev.chrisbanes.haze.HazeState?,
+    modifier: Modifier = Modifier,
+) {
     val tabs = Destination.entries.map { IosTab(label = stringResource(it.labelRes), icon = it.icon) }
     val selectedIndex = Destination.entries.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     IosTabBar(
         tabs = tabs,
         selectedIndex = selectedIndex,
+        modifier = modifier,
+        glassState = glassState,
         onSelect = { index ->
             val destination = Destination.entries[index]
             if (destination.route != currentRoute) {
@@ -218,6 +252,8 @@ private fun PlainPageNavHost(
     categories: List<Category>,
     assignments: Map<Long, Set<Long>>,
     categoryDuplicate: Boolean,
+    categoryCounts: Map<Long, Int>,
+    onManageCategories: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 底部导航之间的切换：短促淡入淡出。不设这些默认值的话，
@@ -267,8 +303,22 @@ private fun PlainPageNavHost(
         }
         composable(Destination.SETTINGS.route) {
             SettingsScreen(
+                categoryCount = categories.size,
+                onManageCategories = onManageCategories,
                 appearance = appearance,
                 onAppearanceChange = onAppearanceChange,
+            )
+        }
+        composable(ROUTE_CATEGORIES) {
+            CategoryManagerScreen(
+                categories = categories,
+                counts = categoryCounts,
+                duplicate = categoryDuplicate,
+                onRename = libraryViewModel::renameCategory,
+                onDelete = libraryViewModel::deleteCategory,
+                onCreate = libraryViewModel::createCategory,
+                onClearError = libraryViewModel::clearCategoryError,
+                onBack = { navController.popBackStack() },
             )
         }
         composable(

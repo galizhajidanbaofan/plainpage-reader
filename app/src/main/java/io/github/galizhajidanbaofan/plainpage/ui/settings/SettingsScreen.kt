@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -39,8 +41,12 @@ import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingTheme
  * 所有开关都直接写回 [onAppearanceChange]；持久化在 Repository 那一层，
  * 界面代码不需要知道存哪儿。
  */
+private val TAB_BAR_CLEARANCE = 96.dp
+
 @Composable
 fun SettingsScreen(
+    categoryCount: Int,
+    onManageCategories: () -> Unit,
     appearance: AppearanceState,
     onAppearanceChange: (AppearanceState) -> Unit,
     modifier: Modifier = Modifier,
@@ -107,6 +113,16 @@ fun SettingsScreen(
                 },
             )
 
+            IosSectionHeader(text = stringResource(R.string.settings_library))
+            IosListCard {
+                IosRow(
+                    title = stringResource(R.string.category_manage_title),
+                    value = stringResource(R.string.category_manage_count, categoryCount),
+                    chevron = true,
+                    onClick = onManageCategories,
+                )
+            }
+
             IosSectionHeader(text = stringResource(R.string.settings_interface))
             IosListCard {
                 IosRow(
@@ -133,6 +149,9 @@ fun SettingsScreen(
                     showDivider = false,
                 )
             }
+
+            // 玻璃标签栏是浮在内容之上的，末尾留出它的高度，最后一条才不会被挡住。
+            Spacer(modifier = Modifier.height(TAB_BAR_CLEARANCE))
         }
     }
 }

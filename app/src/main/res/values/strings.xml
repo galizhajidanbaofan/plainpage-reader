@@ -91,4 +91,13 @@
     <string name="shelf_category_create">添加</string>
     <string name="shelf_category_duplicate">这个分类名已经用过</string>
     <string name="action_done">完成</string>
+    <string name="category_manage_title">分类管理</string>
+    <string name="category_manage_count">共 %1$d 个分类</string>
+    <string name="category_manage_empty">还没有分类</string>
+    <string name="category_manage_books">共 %1$d 本</string>
+    <string name="category_manage_create">新建分类</string>
+    <string name="category_manage_rename">重命名分类</string>
+    <string name="category_manage_delete_title">删除「%1$s」？</string>
+    <string name="category_manage_delete_message">只删除这个分类，里面的书和阅读进度都保留。</string>
+    <string name="settings_library">分类</string>
 </resources>

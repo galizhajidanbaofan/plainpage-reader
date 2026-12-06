@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.androidx.media3.extractor)
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.session)
+    implementation(libs.haze.core)
+    implementation(libs.haze.glass)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
