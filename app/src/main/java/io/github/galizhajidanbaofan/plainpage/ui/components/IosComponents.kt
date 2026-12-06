@@ -183,7 +183,19 @@ fun IosLargeTitleHeader(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    Column(modifier = modifier.fillMaxWidth().statusBarsPadding()) {
+    val glass = LocalAppearance.current.glass
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (glass) {
+                    Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.90f)
+                } else {
+                    Modifier
+                },
+            )
+            .statusBarsPadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -221,7 +233,6 @@ fun IosNavBar(
     onBack: (() -> Unit)? = null,
     backLabel: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-    glassState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -230,12 +241,10 @@ fun IosNavBar(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (glass && glassState != null) {
-                    Modifier.liquidGlass(glassState, tokens.card, enabled = true)
-                } else if (glass) {
-                    Modifier
-                        .background(tokens.card.copy(alpha = 0.80f))
-                        .liquidOptics()
+                // 导航栏画在 NavHost 内部，而 NavHost 本身是被采样的节点；
+                // 在这里再挂 Haze 会变成自采样（画面糊成一片），所以栏一律用磨砂面。
+                if (glass) {
+                    Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.86f)
                 } else {
                     Modifier.background(tokens.surface)
                 },
@@ -383,10 +392,16 @@ fun IosButton(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
+    val glass = LocalAppearance.current.glass
+    val shape = RoundedCornerShape(12.dp)
+    val fill = if (enabled) tokens.accent else tokens.fill
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) tokens.accent else tokens.fill)
+            .clip(shape)
+            .then(
+                // 玻璃开启时按钮也走同一套材质：高光、上缘亮线、边缘折射。
+                if (glass) Modifier.frostedSurface(fill, 12.dp, alpha = 0.94f) else Modifier.background(fill),
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,

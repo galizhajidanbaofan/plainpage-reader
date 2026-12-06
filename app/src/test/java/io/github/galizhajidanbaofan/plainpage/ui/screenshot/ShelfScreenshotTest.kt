@@ -1,6 +1,7 @@
 package io.github.galizhajidanbaofan.plainpage.ui.screenshot
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.unit.dp
 
 /**
  * 离屏截图：在 JVM 上用 Robolectric 的原生图形把 Compose 界面真的画成 PNG。
@@ -326,6 +328,65 @@ class ShelfScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screenshots/32-glass-overlap.png")
+    }
+
+    /** 玻璃铺到全套界面件：大标题栏、列表卡、按钮、Toast、标签栏。 */
+    @Test
+    fun glassChrome() {
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance provides
+                    io.github.galizhajidanbaofan.plainpage.ui.AppearanceState(glass = true),
+            ) {
+                PlainPageTheme(tokens = ThemeTokensCatalog.Light) {
+                    val glass = io.github.galizhajidanbaofan.plainpage.ui.components.rememberGlassState()
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(Modifier.glassSource(glass, true)),
+                    ) {
+                        ShelfScreen(
+                            layout = ShelfLayout.LIST,
+                            books = books,
+                            loadCover = { book -> if (book.coverPath != null) fakeCover(book.title) else null },
+                            importing = false,
+                            onImport = {},
+                            onOpen = {},
+                            onDelete = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        io.github.galizhajidanbaofan.plainpage.ui.components.IosToast(
+                            message = "已新建分类：技术书",
+                            modifier = Modifier
+                                .align(androidx.compose.ui.Alignment.BottomCenter)
+                                .padding(bottom = 96.dp),
+                        )
+                        io.github.galizhajidanbaofan.plainpage.ui.components.IosTabBar(
+                            tabs = listOf(
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "资料",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Books,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "最近",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Clock,
+                                ),
+                                io.github.galizhajidanbaofan.plainpage.ui.components.IosTab(
+                                    label = "设置",
+                                    icon = io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons.Sliders,
+                                ),
+                            ),
+                            selectedIndex = 0,
+                            onSelect = {},
+                            glassState = glass,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/screenshots/33-glass-chrome.png")
     }
 
     /**

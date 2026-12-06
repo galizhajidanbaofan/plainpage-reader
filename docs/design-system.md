@@ -103,3 +103,19 @@
 ## 图标
 
 白蓝配色：`ic_launcher_background` 纯白（`#FFFFFF`）、前景 `ic_launcher_foreground.xml` 用 `#1D6FE8` 的书封 + 白色书脊与字行；启动底色 `launch_background` 用 `#EEF4FF`。预览见 `docs/screenshots/28-app-icon.png`（圆角与圆形各一张，模拟启动器裁剪）。
+
+### 材质铺到哪些控件
+
+| 控件 | 做法 | 不透明度 |
+|---|---|---|
+| 底部标签栏 | Haze 真模糊（采样 NavHost） | tint 0.30 + 兜底 0.16 |
+| 导航栏 `IosNavBar` | `frostedSurface` | 0.86 |
+| 大标题栏 `IosLargeTitleHeader` | `frostedSurface` | 0.90 |
+| 多选选择栏 `SelectionHeader` | `frostedSurface` | 0.90 |
+| 按钮 `IosButton` | `frostedSurface` | 0.94 |
+| Toast `IosToast` | `frostedSurface` | 0.82 |
+| 弹窗 `IosDialog` | `frostedSurface` | 0.94 |
+
+为什么内容层不用 Haze：这些控件都画在 `NavHost` 里面，而 `NavHost` 正是被 `glassSource` 标记的采样节点，
+控件再去采样自己所在的树 = 自采样，画面会糊成一片或不刷新。所以内容层用「半透明 + 光学层」的假磨砂，
+观感一致、成本只有一次绘制；真模糊只留给 `NavHost` 之外的浮层（目前是底部标签栏）。

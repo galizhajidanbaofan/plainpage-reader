@@ -40,6 +40,35 @@ import dev.chrisbanes.haze.rememberHazeState
 @Composable
 fun rememberGlassState(): HazeState = rememberHazeState()
 
+/**
+ * 全局玻璃作用域。
+ *
+ * `PlainPageApp` 在 `Box` 里放一份，任何子组件都能拿到同一个 [HazeState]，
+ * 不用再把 `glassState` 参数一层层往下传；玻璃关掉时这里给 null，调用方自动退回实心材质。
+ */
+internal data class GlassScope(val state: HazeState, val enabled: Boolean)
+
+internal val LocalGlassScope = androidx.compose.runtime.staticCompositionLocalOf<GlassScope?> { null }
+
+/** 当前是否开着玻璃；配合 [LocalGlassScope] 用。 */
+@Composable
+fun rememberCurrentGlassState(): HazeState? = LocalGlassScope.current?.let { if (it.enabled) it.state else null }
+
+/**
+ * 内容层里的「磨砂面」：**不采样背景**，只用半透明填充 + 光学层。
+ *
+ * 为什么不直接用 Haze：这些组件都画在 NavHost 内部，而 NavHost 正是被采样的那个节点，
+ * 组件再去采样自己所在的那棵树会变成自采样（画面会糊成一片或干脆不更新）。
+ * 所以内容层统一用这个「假磨砂」——观感和栏上的真玻璃一致，成本却只是一次绘制。
+ */
+fun Modifier.frostedSurface(
+    tint: Color,
+    cornerRadius: Dp,
+    alpha: Float = 0.72f,
+): Modifier = this
+    .background(color = tint.copy(alpha = tint.alpha * alpha), shape = RoundedCornerShape(cornerRadius))
+    .liquidOptics(cornerRadius)
+
 /** 标记「这里画出来的像素可以被采样」。关掉玻璃时不挂任何节点，零开销。 */
 fun Modifier.glassSource(state: HazeState, enabled: Boolean): Modifier =
     if (enabled) hazeSource(state) else this

@@ -27,6 +27,9 @@
 - 觉得「看不清字」时，先调光学层的边缘暗环和文字对比，**不要**回去加厚白底；
 - 当前参数：`tintAlpha = 0.30f`、`fallbackAlpha = 0.16f`、`chromaMultiplier(1.40f)`、`contrast(0.05f)`；
 - `contrast()` 是 **-1..1 的增量**，不是倍数（传 1.06 会直接崩）。
+- **材质统一走 `Modifier.frostedSurface(tint, cornerRadius, alpha)`**（`ui/components/Glass.kt`）：
+  导航栏 0.86、大标题栏 0.90、按钮 0.94、Toast 0.82、弹窗 0.94；
+  内容层不采样背景（NavHost 就是采样源，会自采样糊成一片），真模糊只给 NavHost 之外的底部标签栏。
 
 **离屏也能验模糊**：Robolectric 的 NATIVE 图形模式能跑 Haze 的 `RenderEffect`，
 `GlassProbeScreenshotTest`（`build/screenshots/99-glass-probe.png`）用条纹背景对比三种透明度，

@@ -1113,3 +1113,13 @@ because the return value of "LibraryViewModel.getCategories()" is null
 - 真机玻璃观感（白纸背景下玻璃本来就接近白色，要滚动让封面经过栏下才看得出模糊）；
 - 滑动手势返回（离屏只能验转场定义，验不了手势轨迹）；
 - 深色/护眼下玻璃的观感。
+
+## 材质全局化（玻璃铺到按钮/导航栏/标题栏/Toast/弹窗）
+
+| 日期 | 命令 | 结果 |
+|---|---|---|
+| 2026-12-06 | `./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug` | **335 tests / 49 classes / 0 failed**；`lintDebug` **0 errors / 1 warning**（`ObsoleteSdkInt`）；APK **22,810,160 字节（21.76 MiB）** |
+
+- 新增 `Modifier.frostedSurface()`：内容层材质（半透明 + 光学层），不采样背景，避免 NavHost 自采样。
+- 覆盖控件：`IosNavBar`（0.86）、`IosLargeTitleHeader`（0.90）、`SelectionHeader`（0.90）、`IosButton`（0.94）、`IosToast`（0.82）、`IosDialog`（0.94）；底部标签栏仍走 Haze 真模糊。
+- 新增截图 `33-glass-chrome.png`（玻璃开启时的整套界面件）。

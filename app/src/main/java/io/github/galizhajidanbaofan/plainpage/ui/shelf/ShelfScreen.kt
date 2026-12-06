@@ -82,6 +82,9 @@ import io.github.galizhajidanbaofan.plainpage.ui.format.DisplayFormats
 import io.github.galizhajidanbaofan.plainpage.ui.format.label
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+import io.github.galizhajidanbaofan.plainpage.ui.components.frostedSurface
+import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * 多选标题栏的高度：等于 IosLargeTitleHeader 的「12dp 上边距 + 34sp 大标题 + 2dp + 副标题」。
@@ -339,51 +342,63 @@ private fun SelectionHeader(
     val styles = LocalTextStyles.current
     // 高度/内边距必须和多选外的 IosLargeTitleHeader 一模一样（状态栏内边距 + 75dp），
     // 否则切换多选的一瞬间整页会往上跳一截，下面的列表就被「顶满」到顶部。
-    Row(
+    // 标题用 Box 叠在整条栏上居中：左右两侧动作长短不一时它也不会被推歪。
+    val glass = LocalAppearance.current.glass
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (glass) Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.90f) else Modifier,
+            )
             .statusBarsPadding()
-            .height(SELECTION_HEADER_HEIGHT)
-            .padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(SELECTION_HEADER_HEIGHT),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stringResource(R.string.action_cancel),
-            style = styles.rowTitle,
-            color = tokens.accent,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onCancel)
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-        )
-        Text(
             text = stringResource(R.string.shelf_selected_count, count),
-            style = styles.rowTitle.copy(fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            style = styles.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             color = tokens.textPrimary,
             maxLines = 1,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 96.dp),
             textAlign = TextAlign.Center,
         )
-        Text(
-            text = stringResource(R.string.shelf_batch_category),
-            style = styles.rowTitle,
-            color = tokens.accent,
+        Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onCategory)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-        Text(
-            text = stringResource(R.string.action_delete),
-            style = styles.rowTitle,
-            color = Color(0xFFFF3B30),
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onDelete)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.action_cancel),
+                style = styles.rowTitle,
+                color = tokens.accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onCancel)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.shelf_batch_category),
+                    style = styles.rowTitle,
+                    color = tokens.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onCategory)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
+                Text(
+                    text = stringResource(R.string.action_delete),
+                    style = styles.rowTitle,
+                    color = Color(0xFFFF3B30),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDelete)
+                        .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+                )
+            }
+        }
     }
 }
 

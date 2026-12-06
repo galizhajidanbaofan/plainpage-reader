@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 
@@ -184,12 +185,17 @@ fun IosDialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val glass = LocalAppearance.current.glass
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = tokens.card,
+            color = if (glass) Color.Transparent else tokens.card,
             modifier = Modifier
                 .width(280.dp)
-                .shadow(elevation = 24.dp, shape = RoundedCornerShape(14.dp)),
+                .shadow(elevation = 24.dp, shape = RoundedCornerShape(14.dp))
+                .then(
+                    // 弹窗也是「浮在内容之上」的材质，玻璃开启时给同样的高光与边缘折射。
+                    if (glass) Modifier.frostedSurface(tokens.card, 14.dp, alpha = 0.94f) else Modifier,
+                ),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(modifier = Modifier.height(20.dp))
@@ -263,10 +269,19 @@ private fun DialogButton(
 fun IosToast(message: String, modifier: Modifier = Modifier) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
+    val glass = LocalAppearance.current.glass
     Surface(
         shape = RoundedCornerShape(50),
-        color = tokens.textPrimary.copy(alpha = 0.88f),
-        modifier = modifier.shadow(elevation = 8.dp, shape = RoundedCornerShape(50)),
+        color = Color.Transparent,
+        modifier = modifier
+            .shadow(elevation = 8.dp, shape = RoundedCornerShape(50))
+            .then(
+                if (glass) {
+                    Modifier.frostedSurface(tokens.textPrimary, 50.dp, alpha = 0.82f)
+                } else {
+                    Modifier.background(tokens.textPrimary.copy(alpha = 0.88f), RoundedCornerShape(50))
+                },
+            ),
     ) {
         Text(
             text = message,
