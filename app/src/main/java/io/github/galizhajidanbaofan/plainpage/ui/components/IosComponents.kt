@@ -242,38 +242,20 @@ fun IosNavBar(
             )
             .statusBarsPadding(),
     ) {
-        Row(
+        // 标题必须相对**整条栏**居中：左右按钮不参与宽度分配，
+        // 只叠在两端（之前用 Row + weight(1f) 时，标题会被左边的「返回」推偏）。
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.Center,
         ) {
-            if (onBack != null) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onBack)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = IosIcons.ChevronRight,
-                        contentDescription = null,
-                        tint = tokens.accent,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(180f),
-                    )
-                    if (backLabel != null) {
-                        Text(text = backLabel, style = styles.rowTitle, color = tokens.accent)
-                    }
-                }
-            }
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp),
+                    .fillMaxWidth()
+                    // 左右各留出按钮的位置，标题过长时先省略，不会压到按钮上。
+                    .padding(horizontal = 64.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -293,7 +275,33 @@ fun IosNavBar(
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, content = trailing)
+            if (onBack != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = IosIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = tokens.accent,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(180f),
+                    )
+                    if (backLabel != null) {
+                        Text(text = backLabel, style = styles.rowTitle, color = tokens.accent)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+                content = trailing,
+            )
         }
         HorizontalDivider(color = tokens.divider, thickness = 0.5.dp)
     }
