@@ -341,7 +341,28 @@ private fun PlainPageNavHost(
                 onAppearanceChange = onAppearanceChange,
             )
         }
-        composable(ROUTE_CATEGORIES) {
+        composable(
+            route = ROUTE_CATEGORIES,
+            // 二级页统一：进场从右往左压进来一点，手势/返回时整页向右滑走。
+            enterTransition = {
+                slideInHorizontally(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    initialOffsetX = { width -> width / 4 },
+                ) + fadeIn(animationSpec = tween(durationMillis = 200))
+            },
+            popExitTransition = {
+                slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    targetOffsetX = { width -> width },
+                )
+            },
+            exitTransition = {
+                slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 200),
+                    targetOffsetX = { width -> -width / 12 },
+                ) + fadeOut(animationSpec = tween(durationMillis = 160))
+            },
+        ) {
             CategoryManagerScreen(
                 categories = categories,
                 counts = categoryCounts,

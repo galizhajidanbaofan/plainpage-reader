@@ -231,7 +231,7 @@ fun IosNavBar(
             .fillMaxWidth()
             .then(
                 if (glass && glassState != null) {
-                    Modifier.liquidGlass(glassState, tokens.card.copy(alpha = 0.88f), enabled = true)
+                    Modifier.liquidGlass(glassState, tokens.card, enabled = true)
                 } else if (glass) {
                     Modifier
                         .background(tokens.card.copy(alpha = 0.80f))
@@ -433,7 +433,7 @@ fun IosTabBar(
             .fillMaxWidth()
             .then(
                 if (glass && glassState != null) {
-                    Modifier.liquidGlass(glassState, tokens.card.copy(alpha = 0.88f), enabled = true)
+                    Modifier.liquidGlass(glassState, tokens.card, enabled = true)
                 } else if (glass) {
                     Modifier
                         .background(tokens.card.copy(alpha = 0.80f))

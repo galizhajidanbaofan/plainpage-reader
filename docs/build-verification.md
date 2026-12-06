@@ -1085,3 +1085,31 @@ because the return value of "LibraryViewModel.getCategories()" is null
 - 真机的 Haze 模糊观感（Robolectric 无 `RenderEffect`，截图只能看到 88% 底色 + 鬼影）；
 - 多选批量操作的落库时序（只能靠单测与人工验）；
 - 深色/护眼下的玻璃质感（截图只出了浅色）。
+
+## 第二十五轮实测（多选不跳版 / 玻璃透出模糊 / 分类管理标题与间距 / 二级页滑动退出，2026-12-06）
+
+| 项 | 结果 |
+| --- | --- |
+| 单测 | 334 个 / 49 个类，0 失败（新增 `GlassProbeScreenshotTest`） |
+| Lint | 0 error / 1 warning |
+| APK | `app-debug.apk` 22,807,969 字节（21.75 MiB） |
+| 截图 | 30-category-manager、31-shelf-selection、32-glass-overlap、99-glass-probe |
+
+### 本轮修了什么（全部来自用户验收 m11546）
+
+1. **多选把页面顶满**：根因不是标题栏高度，而是多选态把「分段控件 + 筛选条」整段收掉了。
+   现在只切换标题内容，分段控件与筛选条**常驻**，`31-shelf-selection.png` 里「列表/网格」和
+   第一张卡片与普通态同一 Y 坐标；选择栏本身也补了 `statusBarsPadding()` 与 `SELECTION_HEADER_HEIGHT = 75.dp`。
+2. **玻璃「只有颜色变化」**：兜底底色从 0.88 降到 0.16、玻璃 tint 0.30，模糊终于透得出来。
+   新增 `99-glass-probe.png` 用红蓝条纹对比 0.25/0.55/0.85 三种 tint——证明 Robolectric 能跑 Haze 的 `RenderEffect`，
+   也证明 0.85 以上会把模糊整个盖死。
+3. **分类管理标题**：删掉重复的 `IosLargeTitleHeader`，只留 `IosNavBar` 的居中标题。
+4. **计数与卡片间距**：`共 N 个分类` 改为 `padding(top=6dp, bottom=12dp)`。
+5. **二级页滑动退出**：`ROUTE_CATEGORIES` 补 `enterTransition`/`popExitTransition`/`exitTransition`，
+   退场是整页向右滑走，和阅读页同一套手感。
+
+### 未验证
+
+- 真机玻璃观感（白纸背景下玻璃本来就接近白色，要滚动让封面经过栏下才看得出模糊）；
+- 滑动手势返回（离屏只能验转场定义，验不了手势轨迹）；
+- 深色/护眼下玻璃的观感。

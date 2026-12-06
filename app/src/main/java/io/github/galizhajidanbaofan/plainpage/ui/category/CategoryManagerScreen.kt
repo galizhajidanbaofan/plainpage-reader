@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.domain.model.Category
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosButton
-import io.github.galizhajidanbaofan.plainpage.ui.components.IosLargeTitleHeader
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosListCard
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosRow
@@ -81,9 +80,13 @@ fun CategoryManagerScreen(
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
         )
-        IosLargeTitleHeader(
-            title = stringResource(R.string.category_manage_title),
-            subtitle = stringResource(R.string.category_manage_count, categories.size),
+        // 标题只在导航栏里出现一次（居中）；这里只留一行计数，
+        // 并且和下面的列表卡片拉开 12dp，不然小字像贴在卡片边上。
+        Text(
+            text = stringResource(R.string.category_manage_count, categories.size),
+            style = LocalTextStyles.current.rowSubtitle,
+            color = LocalThemeTokens.current.textSecondary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp),
         )
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),

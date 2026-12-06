@@ -81,11 +81,12 @@
 
 设置 → 界面 → 玻璃效果。开启后导航栏与标签栏换成玻璃材质：
 
-- **基底**：`liquidGlass()` 先铺一层 `card.copy(alpha = 0.88f)` 的半透明底色，再叠 Haze 的背景模糊；
-  底色这层是「保底」——万一设备/渲染路径拿不到模糊，栏里文字仍然可读，不会把正文透成一团；
+- **基底**：`liquidGlass()` 先铺一层很薄的兜底底色（`card × 0.16`，拿不到模糊时保证文字还能读），
+  再叠 Haze 的背景模糊，玻璃自身 tint 只有 0.30——两者加起来约 0.45。**不要再把底色加厚**：
+  第一次做的时候底色用了 0.88，模糊被整层盖住，真机上只看得出「颜色变了」；
 - **光学层**：`liquidOptics()` 画 45° 对角高光（0.30 → 0.02 → 0 → 0.02 → 0.26）、上缘 1.5px 亮线、
   下缘 1.5px 暗沿、左右各 6dp 的边缘折射带、内缩 1.5px 的淡暗环，读起来像「一块有厚度的玻璃」；
-- **色彩**：`GlassStyle.regular` 上加了 `chromaMultiplier(1.35f)` 与 `contrast(0.06f)`，
+- **色彩**：`GlassStyle.regular` 上加了 `chromaMultiplier(1.40f)` 与 `contrast(0.05f)`，
   模糊后的背景不发灰（`contrast` 是 -1..1 的增量，传 1.06 会直接抛 IllegalArgumentException）；
 - **安全区**：导航栏 `statusBarsPadding()`、标签栏 `navigationBarsPadding()`，页面上端不再被状态栏压住；
 - **叠放**：标签栏不再占一行布局，而是 `Box` 里叠在内容之上，内容可以滚到栏下面（`docs/screenshots/32-glass-overlap.png`）；
@@ -94,8 +95,10 @@
 **观感参考**：`https://gitee.com/greyd097/yzrt`（纯 CSS 液态玻璃）。那个仓库是 GPL-2.0，
 这里没有拷贝它的代码或资源，只按公开的视觉原理重画；坐标、比例、透明度都按字宽/栏高重新算。
 
-**离屏截图看不出真模糊**：Robolectric 的软件渲染跑不了 Haze 的 `RenderEffect` 模糊，
-截图里只能看到半透明底色（正文会像鬼影一样透出来一点）。真机的模糊观感需要在手机上确认。
+**离屏也能验模糊**：Robolectric 的 NATIVE 图形模式**能**跑 Haze 的 `RenderEffect`。
+`GlassProbeScreenshotTest`（`app/build/screenshots/99-glass-probe.png`）用红蓝条纹背景对比三种 tint，
+条纹被糊成渐变的程度就是模糊强度；改玻璃参数后先跑它，再看真实页面截图。
+白纸上的玻璃本来就接近白色——想看效果，让封面滚到栏下面。
 
 ## 图标
 

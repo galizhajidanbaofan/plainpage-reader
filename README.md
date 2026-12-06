@@ -56,7 +56,7 @@
 | DOCX 长文翻页（窗口按屏幕实测尺寸算） | ✅ | ✅ 通过（`PageWindowTest` 7 例 + `ReaderWindowTest` 2 例） | 未验证 |
 | 滚动到底进度 100% | ✅ | ✅ 通过（`ScrollChunkMathTest.fractionReachesOneAtEnd`） | 未验证 |
 | 视频等比舞台（不拉伸） | ✅ | ✅ 通过（`MediaPlaybackTest.fittedStage*` 3 例） | 未验证 |
-| 玻璃效果（Haze 模糊 + 对角高光/边缘折射，设置可开闭） | ✅ | ✅ 通过（`32-glass-overlap.png`） | 真机模糊观感未验证 |
+| 玻璃效果（Haze 模糊 + 对角高光/边缘折射，设置可开闭） | ✅ | ✅ 通过（`32-glass-overlap.png`、`99-glass-probe.png` 条纹对比） | 真机模糊观感未验证 |
 | 长按多选（列表/网格，批量删除、批量分类） | ✅ | ✅ 通过（`31-shelf-selection.png`） | 未验证 |
 | 玻璃效果（设置可开闭） | ✅ |
 | 分类筛选（自建分类 / 多对多 / 按格式筛选） | ✅ |
@@ -182,6 +182,11 @@ Repository（Room 存书目与进度，DataStore 存外观设置，文件在私�
 - **文档类格式一次性抽完再读**：DOCX 的 XML 解析一次要几百毫秒，翻页时重解析会每页卡一下，所以打开时抽成纯文本（200 万字封顶，超出截断并提示），换来稳定的翻页手感。
 
 ---
+
+## 开发约定
+
+界面硬规则（切换态不改版面高度、玻璃不许靠加深底色、二级页必须滑动退出、标题只出现一次……）
+写在 [AGENTS.md](AGENTS.md)，改 UI 前先读、提交前逐条自查。
 
 ## 构建
 

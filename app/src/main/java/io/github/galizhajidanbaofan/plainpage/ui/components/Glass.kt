@@ -55,21 +55,28 @@ fun Modifier.liquidGlass(
     tintColor: Color,
     enabled: Boolean,
     cornerRadius: Dp = 0.dp,
+    tintAlpha: Float = 0.30f,
+    fallbackAlpha: Float = 0.16f,
 ): Modifier = if (!enabled) {
     this
 } else {
-    // 先铺一层半透明底色：Haze 在个别渲染路径（软件渲染 / 老设备）拿不到模糊时，
-    // 这一层仍然保证文字可读，不至于变成一块「透明玻璃」把正文透出来。
-    this.background(color = tintColor, shape = RoundedCornerShape(cornerRadius))
+    // 兜底层只留很薄的一层（默认 0.16）：Haze 拿不到模糊时它保证文字还能读，
+    // 但它绝不能厚到把模糊盖住——之前用 0.88 的实底，结果栏里就只剩一坨白色。
+    this.background(
+        color = tintColor.copy(alpha = tintColor.alpha * fallbackAlpha),
+        shape = RoundedCornerShape(cornerRadius),
+    )
         .hazeGlass(
-        input = HazeInput.Sources(state),
+            input = HazeInput.Sources(state),
             style = GlassStyle.regular.then {
-                tint(tintColor)
+                // 玻璃本体靠 tintAlpha 上色，和兜底层叠起来大约是 0.4 的观感，
+                // 背景越花越能看出层次，这正是液态玻璃想要的效果。
+                tint(tintColor.copy(alpha = tintAlpha))
                 shape(RoundedCornerShape(cornerRadius))
                 // 参考稿的观感来自「高饱和 + 微增益对比」：模糊后的背景不能发灰。
-                chromaMultiplier(1.35f)
+                chromaMultiplier(1.40f)
                 // contrast 是 -1..1 的增量，不是倍数。
-                contrast(0.06f)
+                contrast(0.05f)
             },
         ).liquidOptics(cornerRadius)
 }

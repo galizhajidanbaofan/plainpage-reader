@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -81,6 +82,12 @@ import io.github.galizhajidanbaofan.plainpage.ui.format.DisplayFormats
 import io.github.galizhajidanbaofan.plainpage.ui.format.label
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+
+/**
+ * 多选标题栏的高度：等于 IosLargeTitleHeader 的「12dp 上边距 + 34sp 大标题 + 2dp + 副标题」。
+ * 换多选时高度不变，列表才不会跳。
+ */
+private val SELECTION_HEADER_HEIGHT = 75.dp
 
 /** 内容左右留白：iOS 的 insetGrouped 是 16dp，整个外壳共用这一个基准。 */
 private val PAGE_MARGIN = 16.dp
@@ -190,6 +197,9 @@ fun ShelfScreen(
                     }
                 },
             )
+            }
+            // 注意：分段控件和筛选条**不能**跟着多选一起收起。
+            // 它们的高度正是「切到多选时列表不会上跳」的那一段；收起来就会像页面被顶满。
             Spacer(modifier = Modifier.height(10.dp))
             IosSegmentedControl(
                 options = listOf(
@@ -202,7 +212,6 @@ fun ShelfScreen(
             if (filters.size > 1) {
                 Spacer(modifier = Modifier.height(10.dp))
                 FilterChips(filters = filters, active = activeFilter, onSelect = onFilterSelect)
-            }
             }
             Spacer(modifier = Modifier.height(12.dp))
             if (books.isEmpty()) {
@@ -328,11 +337,14 @@ private fun SelectionHeader(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
+    // 高度/内边距必须和多选外的 IosLargeTitleHeader 一模一样（状态栏内边距 + 75dp），
+    // 否则切换多选的一瞬间整页会往上跳一截，下面的列表就被「顶满」到顶部。
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .statusBarsPadding()
+            .height(SELECTION_HEADER_HEIGHT)
+            .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
