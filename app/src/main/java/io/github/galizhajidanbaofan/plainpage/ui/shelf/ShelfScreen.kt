@@ -78,6 +78,9 @@ private val THUMB_WIDTH = 44.dp
 private val THUMB_HEIGHT = 60.dp
 private const val COVER_ASPECT = 0.68f
 
+/** 筛选 chip 的固定高度：中英文混排时用它把每个胶囊拉成同一水平线。 */
+private val CHIP_HEIGHT = 30.dp
+
 /**
  * 书架。列表/网格只差渲染结构，数据、点击、导入回调完全相同 —— 布局判断只出现在这里。
  *
@@ -484,20 +487,27 @@ private fun FilterChips(
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = PAGE_MARGIN),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // 中英文混排时基线不同，靠垂直居中 + 固定高度把每个 chip 拉齐。
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         filters.forEach { filter ->
             val selected = filter == active
-            Text(
-                text = filterLabel(filter),
-                style = styles.caption.copy(fontSize = 13.sp),
-                color = if (selected) Color.White else tokens.textPrimary,
-                maxLines = 1,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .height(CHIP_HEIGHT)
                     .clip(RoundedCornerShape(50))
                     .background(if (selected) tokens.accent else tokens.fill)
                     .clickable { onSelect(filter) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+                    .padding(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = filterLabel(filter),
+                    style = styles.caption.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    color = if (selected) Color.White else tokens.textPrimary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

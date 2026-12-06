@@ -1,23 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  白蓝配色：白色底 + 蓝色书封 + 白色书脊与字行。
-  所有元素都落在 108dp 视口中央约 64dp 的安全区内，被启动器裁成圆角/圆形都不会切到内容。
+  白蓝配色：白色底 + 蓝色「书 + 播放」组合。
+  左边一本立着的书（书脊 + 三条字行），右边一枚播放三角，兼顾阅读与媒体。
+  所有图形都落在 108dp 视口中央 72dp 的安全区内（启动器的圆角/圆形裁剪不会切到内容）。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 书封 -->
+    <!-- 书封：左边一本立着的书 -->
     <path
         android:fillColor="#1D6FE8"
-        android:pathData="M28,26h52a12,12 0,0 1,12 12v32a12,12 0,0 1,-12 12H28a12,12 0,0 1,-12 -12V38a12,12 0,0 1,12 -12z" />
-    <!-- 书脊：白色竖条 -->
+        android:pathData="M30,26h26a8,8 0 0 1,8 8v36a8,8 0 0 1,-8 8H30a8,8 0 0 1,-8 -8V34a8,8 0 0 1,8 -8z" />
+    <!-- 书脊 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M36,30h4v48h-4z" />
+        android:pathData="M28,30h4v52h-4z" />
     <!-- 字行 -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M50,38h30v5H50z M50,50h30v4H50z M50,60h30v4H50z M50,70h18v4H50z" />
+        android:pathData="M38,38h18v4H38z M38,48h18v4H38z M38,58h12v4H38z" />
+    <!-- 播放三角：媒体 -->
+    <path
+        android:fillColor="#1D6FE8"
+        android:pathData="M70,39L88,52L70,65z" />
 </vector>

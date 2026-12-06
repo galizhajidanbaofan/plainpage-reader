@@ -50,19 +50,6 @@ class LibraryViewModel(
     private val coverStore: CoverStore,
 ) : ViewModel() {
 
-    init {
-        backfillCovers()
-        viewModelScope.launch {
-            // 分类被删掉后，指向它的筛选会变成空列表，及时退回「全部」。
-            categories.collect { cats ->
-                val active = _filter.value
-                if (active is ShelfFilter.ByCategory && cats.none { it.id == active.categoryId }) {
-                    _filter.value = ShelfFilter.All
-                }
-            }
-        }
-    }
-
     private val allBooks: Flow<List<Book>> = bookRepository.observeShelf()
 
     /** 全部分类（用户自建）。 */
@@ -99,6 +86,25 @@ class LibraryViewModel(
 
     private val _message = MutableStateFlow<LibraryMessage?>(null)
     val message: StateFlow<LibraryMessage?> = _message.asStateFlow()
+
+    /**
+     * 启动时补两件事：给旧书抽封面；把指向已删除分类的筛选退回「全部」。
+     *
+     * **必须放在所有状态属性之后**：`viewModelScope` 用 Main.immediate 派发，
+     * init 里的 `launch` 会同步执行到 `categories.collect`，此时若属性还没赋值就是 null，
+     * 表现出来就是「打开应用瞬间闪退」。
+     */
+    init {
+        backfillCovers()
+        viewModelScope.launch {
+            categories.collect { cats ->
+                val active = _filter.value
+                if (active is ShelfFilter.ByCategory && cats.none { it.id == active.categoryId }) {
+                    _filter.value = ShelfFilter.All
+                }
+            }
+        }
+    }
 
     /**
      * 导入一批 URI。逐个处理，失败不中断其余文件：

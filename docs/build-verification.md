@@ -970,3 +970,64 @@ rm -rf app/build/test-results
 - 分类的增删改在真机上的观感（对话框高度、长名字分类的截断）。
 - Room 迁移在**已有 v1 数据库**的设备上实际执行——单测只验了逻辑，没有跑 instrumentation 迁移测试。
 - 筛选与「最近阅读」页是否要共享分类（当前只有资料库有筛选）。
+
+---
+
+## 第二十二轮实测（分类筛选的 chip 对齐 / 应用图标重画 / 启动闪退根因，2026-12-06）
+
+用户报告三项：英文分类按钮与中文分类按钮不在同一水平线；安装后图标被左右拉伸；**打开应用瞬间闪退**。
+
+### 命令
+
+```bash
+rm -rf app/build/test-results
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+```
+
+结果：BUILD SUCCESSFUL；**330 个单测 / 47 个类全通过**；`lintDebug` **0 error / 1 warning**（`ObsoleteSdkInt`，自适应图标目录的已知误报）；APK **21,845,588 字节（20.83 MiB）**。
+
+### 闪退的真根因：`init` 写在状态属性之前
+
+`ui/library/LibraryViewModel.kt` 第 53 行的 `init` 块写在了 `categories`、`_filter` 等属性声明**之前**：
+
+```kotlin
+init {
+    backfillCovers()
+    viewModelScope.launch { categories.collect { ... } }   // categories 此时还是 null
+}
+private val allBooks = ...
+val categories: StateFlow<List<Category>> = ...
+```
+
+`viewModelScope` 用的是 `Dispatchers.Main.immediate`，在主线程创建 ViewModel 时 `launch` 会**同步执行**到 `categories.collect`，于是 NPE：
+
+```
+java.lang.NullPointerException: Cannot invoke "kotlinx.coroutines.flow.StateFlow.collect(...)"
+because the return value of "LibraryViewModel.getCategories()" is null
+    at LibraryViewModel$1.invokeSuspend(LibraryViewModel.kt:57)
+```
+
+这种顺序错误只在「主线程立即派发」时炸，Robolectric 里第一次跑没暴露（走了排队派发），所以前几轮测试都是绿的。修法：把 `init` 块整体挪到所有状态属性**之后**，并在注释里写明原因。
+
+`ui/AppStartupSmokeTest.kt`（`createAndroidComposeRule<MainActivity>()` + `@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")`）现在每次都会走真实的 ViewModel 构造路径，正是它抓到这个 NPE；断言从 `onNodeWithText("资料")` 改成 `onAllNodesWithText("资料").onFirst()`，因为大标题与底部标签各有一个「资料」。
+
+### 另外两处
+
+- **chip 不齐**：`FilterChips` 的 `Row` 默认顶对齐、胶囊高度随内容变化，中英文行高不同就歪。改成 `verticalAlignment = Alignment.CenterVertically` + `Box(Modifier.height(30.dp))` 固定高度居中，`Text` 用 `lineHeight = 16.sp`。
+- **图标被拉伸**：上一版书封横跨 x=16..92（76/108），超出启动器 72dp 安全区，圆角/圆形裁剪后看起来被压。重画为「书 + 播放三角」：书封 x=22..64、书脊 x=28..32、字行 x=38..56、播放三角 x=70..88，全部落在安全区内，白底 `#FFFFFF` + 蓝 `#1D6FE8`。
+
+### 坑表
+
+| 现象 | 根因 | 做法 |
+| --- | --- | --- |
+| 打开即闪退，日志是 `getCategories() is null` | `init` 里 `launch` 同步执行，属性尚未赋值 | `init` 必须放在所有被它引用的属性之后 |
+| Robolectric 里复现不出闪退 | 派发时机不同（Robolectric 排队、真机 immediate） | 用 `createAndroidComposeRule<MainActivity>()` 起真实首屏，能走真实构造路径 |
+| 断言 `onNodeWithText("资料")` 报「找到 2 个」 | 大标题与底部标签文案相同 | 用 `onAllNodesWithText(...).onFirst()` |
+| 图标在启动器里像被左右压扁 | 前景图超出 108dp 视口的 72dp 安全区 | 所有图形收进中央 72dp |
+| 设备侧取证 | `adb devices` 列表为空；首次还因 `TMP` 不可写起不来 daemon | `TMP`/`TEMP` 指到 `.toolchain/tmp` 后可用，但没有连接设备就拿不到 logcat |
+
+### 本轮未验证
+
+- 真机上的启动、图标裁剪与 chip 视觉（仍无连接设备；`adb devices` 为空）。
+- 分类对话框、玻璃效果在真机上的观感。
+- `MIGRATION_1_2` 的结构对齐逻辑只用单测覆盖（含「旧库少列多列」用例），没在真机旧库上跑过。
