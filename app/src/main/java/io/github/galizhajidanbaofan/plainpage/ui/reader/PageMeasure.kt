@@ -114,7 +114,7 @@ internal object PageMeasure {
         widthPx: Int,
         heightPx: Int,
     ): PageFit {
-        if (raw.isEmpty() || widthPx <= 0 || heightPx <= 0) return PageFit("", 0)
+        if (raw.isEmpty() || widthPx <= 0 || heightPx <= 0) return PageFit("", 0, 0)
         val (shown, map) = indentWithMap(raw)
         val layout: TextLayoutResult = measurer.measure(
             text = shown,
@@ -123,21 +123,31 @@ internal object PageMeasure {
             softWrap = true,
             constraints = Constraints(maxWidth = widthPx, maxHeight = heightPx),
         )
-        // 整段都放得下：不用截。
-        if (!layout.didOverflowHeight) return PageFit(shown, raw.length)
+        // 整段都放得下：不用截。行数照样报回去——绘制时按这个行数兜底。
+        if (!layout.didOverflowHeight) {
+            return PageFit(shown, raw.length, layout.lineCount)
+        }
         // 溢出时不能用 getLineEnd(visibleEnd = true)：在 Robolectric 的 TextLayoutResult 上
         // 它并不按高度裁剪，会直接把最后一行算到整段末尾，等于没截。改成按行的竖直位置判断：
         // 取「底边仍在可视高度之内」的最后一行，那一行必然完整。
         val lastVisible = (0 until layout.lineCount).lastOrNull { line ->
             layout.getLineBottom(line) <= heightPx
-        } ?: return PageFit("", 0)
+        } ?: return PageFit("", 0, 0)
         val visibleEnd = layout.getLineEnd(lastVisible, visibleEnd = false)
-        if (visibleEnd <= 0) return PageFit("", 0)
+        if (visibleEnd <= 0) return PageFit("", 0, 0)
         val consumed = map[visibleEnd - 1] + 1
         val trimmed = shown.substring(0, visibleEnd).trimEnd('\n')
-        return PageFit(trimmed, consumed.coerceIn(0, raw.length))
+        return PageFit(trimmed, consumed.coerceIn(0, raw.length), lastVisible + 1)
     }
 }
 
-/** 一屏的实测结果。 */
-internal data class PageFit(val shown: String, val consumed: Int)
+/**
+ * 一屏的实测结果。
+ *
+ * @param shown 要画的字符串（已缩进，且只到最后一条完整可显示的行）
+ * @param consumed 它在原文里消费掉的字符数（下一页从这里继续）
+ * @param lines 这一屏实际占了几行。绘制时用 `maxLines = lines` 兜底：
+ *              即使设备字体度量与测量时差了一个像素，也只会少画最后一整行，
+ *              而不会画出半截字。
+ */
+internal data class PageFit(val shown: String, val consumed: Int, val lines: Int)

@@ -147,6 +147,17 @@ EPUB 的坐标本来是「href + 章内位置」，阅读页只有一套翻页�
 
 这套设计的代价是「图的上下文要往前翻一屏」，收益是任何一屏都不会被图挤爆，而且图片坏掉不影响读正文。
 
+### 版面高度：正文不会压进系统导航条
+
+`MainActivity` 开了 `enableEdgeToEdge()`，窗口会铺满整块屏幕（含状态栏与导航条）。
+三个「内容铺到底」的页面都在根容器加了内边距：`ui/reader/ReaderScreen.kt` 的根 `Column`
+用 `navigationBarsPadding()`，`ui/reader/pdf/PdfReaderScreen.kt` 与
+`ui/reader/media/MediaPlayerScreen.kt` 同样处理。
+
+不加这一层时，三键导航机型的导航条会整条盖在正文/进度条上，看起来就是「最后一行被裁掉一半」。
+配合实测分页（`PageMeasure.fitPage`）、绘制时的 `maxLines = 测量出的完整行数`、
+`TextOverflow.Clip` 与 `BOTTOM_SAFETY = 12.dp`，一共四道防线，任何一道单独都不会再画出半截字。
+
 ### 分页位图：PDF 与 CBZ 共用一套阅读页
 
 `PdfReaderEngine`（`PdfRenderer` 画页）和 `ComicReaderEngine`（ZIP 里解码图片）在阅读页上的需求一模一样：

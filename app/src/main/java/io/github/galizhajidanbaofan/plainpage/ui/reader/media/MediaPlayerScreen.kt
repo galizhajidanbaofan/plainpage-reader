@@ -79,6 +79,7 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -166,7 +167,8 @@ fun MediaPlayerContent(
     var chaptersOpen by rememberSaveable { mutableStateOf(chaptersInitiallyOpen) }
 
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // 同阅读页：边到边时内容会画进导航条，三键导航的机型会被整条盖住。
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             MediaHeader(
                 state = state,
                 onBack = onBack,

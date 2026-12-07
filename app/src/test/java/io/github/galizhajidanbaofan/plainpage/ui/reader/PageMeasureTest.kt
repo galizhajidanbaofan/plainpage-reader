@@ -62,6 +62,7 @@ class PageMeasureTest {
         assertTrue("应该确实截断了，否则这条测试没有意义", measured.consumed in 1 until longText.length)
         assertEquals("截断后这一屏必须刚好装得下", true, truncatedFits)
         assertTrue("显示的内容不该以换行结尾", !measured.shown.endsWith("\n"))
+        assertTrue("必须报出这一屏占几行，绘制时要用它兜底", measured.lines > 1)
     }
 
     @Test

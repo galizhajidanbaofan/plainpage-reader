@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -130,7 +131,8 @@ internal fun PdfReaderContent(
     val tokens = LocalThemeTokens.current
 
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // 同阅读页：边到边时内容会画进导航条，三键导航的机型会被整条盖住。
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             ReaderTopBar(
                 title = ready?.title.orEmpty(),
                 chapter = ready?.let {

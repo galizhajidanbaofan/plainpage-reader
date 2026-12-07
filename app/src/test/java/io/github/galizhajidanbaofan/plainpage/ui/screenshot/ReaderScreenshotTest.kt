@@ -107,6 +107,28 @@ class ReaderScreenshotTest {
         compose.onRoot().captureRoboImage("build/screenshots/$file")
     }
 
+    /**
+     * 窄屏、矮屏（360×800dp，720p 级别）上的满屏长文。
+     *
+     * 用户的真机就是这一类尺寸：分页必须按「这台设备的可用高度」量，
+     * 而不能靠 411×891 的参考机推算，否则最后一行仍会被屏幕边缘切掉。
+     */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
+    fun readerFullPageNarrow() {
+        val long = buildString {
+            repeat(30) { index ->
+                appendLine("第 ${index + 1} 段：即便如此，他们也没有给我购买义忆。义忆这种东西，与义肢或者义眼是一样的，是弥补缺陷的东西。")
+                appendLine("仅有的一次父亲对我讲述到，等你成为大人，明白了自己所缺陷的是什么，到那时再购买自己喜欢的义忆便好。")
+            }
+        }
+        render(
+            state = ready().copy(text = long, charCount = long.length, canNext = true),
+            tokens = ThemeTokensCatalog.Light,
+            file = "37-reader-narrow-full-page.png",
+        )
+    }
+
     @Test
     fun readerFullPage() {
         val long = buildString {

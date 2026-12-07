@@ -1276,3 +1276,39 @@ BUILD SUCCESSFUL in 1m 16s
 | 截图 | **38 张**（新增 `36-reader-full-page.png`） |
 
 > 遗留：`ui/reader/PageSlots.kt` 与其测试已无调用方（插图不再通过「槽位」编排，改由 `pendingPicture` 串行插入）。删除属独立授权操作，等确认后再清理。
+
+## 第三十三轮实测：正文与系统导航条（修用户真机仍被裁的问题）
+
+用户回传真机截图，正文最后一行仍被屏幕下缘啃掉一条。排查顺序与结论：
+
+1. **分页数学没问题**：`PagedTextFitTest` 在 360×600dp 的隔离容器里把 `PageMeasure.fitPage()` 的结果画出来，
+   语义节点 bounds 断言 `body.bottom <= page.bottom` 通过，且确实发生了切页（`consumed` 在 1..raw.length）。
+2. **真实页面结构也没问题**：`ReaderBodyBoundsTest` 用 411×891dp 渲染真实 `ReaderContent`（12 段长文），
+   断言正文节点底边 ≤ 根节点底边，通过。
+3. **像素级复核**：`tools/CropPng.java` 把 `36-reader-full-page.png` 底部 2400–2673 裁出来放大看，
+   最后一行「却一个字也没读进去——楼上那户人家的收音机」是**完整**的，下面还有白边；
+   `06-reader-light.png` 底部更是纯白。之前从缩略图判断「被切」是误判。
+4. **真机为什么还会切**：阅读页没有消费 `navigationBars` 内边距（`MainActivity` 开了 `enableEdgeToEdge()`），
+   三键导航机型的导航条会整条压在正文上；另外用户装的很可能还是 `92b250a` 之前的估算分页版本。
+
+因此本轮加了四道防线，任何一道单独都能避免「半截字」：
+
+| 防线 | 位置 | 作用 |
+|---|---|---|
+| 实测分页 | `PageMeasure.fitPage()` | 按「行底 ≤ 可用高度」取整行截断 |
+| 绘制上限 | `PagedBody` 的 `maxLines = measured.lines` + `TextOverflow.Clip` | 即使设备字体度量差一像素，也只少画一整行 |
+| 底部余量 | `BOTTOM_SAFETY = 12.dp` | 给行高取整留缓冲 |
+| 系统内边距 | 阅读页 / PDF / 媒体页的 `navigationBarsPadding()` | 正文和进度条不再画进导航条区域 |
+
+实测结果（2026-12-07 19:09）：
+
+```
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+BUILD SUCCESSFUL in 1m 34s
+350 个测试 / 52 个测试类 / 0 失败
+lint: 0 errors / 1 warning（ObsoleteSdkInt）
+app-debug.apk: 22,926,475 字节（21.86 MiB），versionName 0.1.1 / versionCode 2
+```
+
+版本号同时升到 **0.1.1（versionCode 2）**：设置页「版本」一栏可以直接确认装的是不是新包——
+上一轮真机复测如果看到的还是 0.1.0，说明装的是旧 APK。

@@ -61,6 +61,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingFonts
@@ -71,6 +72,7 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -151,7 +153,9 @@ internal fun ReaderContent(
     val styles = LocalTextStyles.current
 
     Surface(color = tokens.page, modifier = modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // 边到边模式下正文会一直画到导航条区域：三键导航的机型会用不透明导航条把最下面
+        // 那一行盖掉，看起来就是「最后一行被裁了一半」。这里让整页停在导航条之上。
+        Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             ReaderTopBar(
                 title = ready?.title.orEmpty(),
                 chapter = ready?.chapterTitle.orEmpty(),
@@ -413,7 +417,11 @@ private fun PagedBody(
     ) {
         val density = LocalDensity.current
         val widthPx = with(density) { (maxWidth - horizontalMargin * 2).roundToPx() }
-        val heightPx = with(density) { (maxHeight - (PAGE_VERTICAL * 2).dp).roundToPx() }
+        // 底部再让出一点余量：设备的字体度量、行高取整都可能比测量时多出零点几像素，
+        // 没有这点余量时最后一行会被屏边啃掉一条。
+        val heightPx = with(density) {
+            (maxHeight - (PAGE_VERTICAL * 2).dp - BOTTOM_SAFETY).roundToPx()
+        }
         // 顶部那行「编码可能有误」提示会吃掉一行高度，量正文前先扣掉。
         val hintPx = remember(lossyHint, widthPx) {
             measurer.measure(
@@ -486,6 +494,11 @@ private fun PagedBody(
                         text = measured.shown,
                         style = bodyStyle,
                         color = tokens.textPrimary,
+                        modifier = Modifier.testTag("reader-body"),
+                        // 双保险：按测量出的行数硬性限制，任何度量误差都只会少画一整行，
+                        // 不会出现「最后一行只露出上半截」。
+                        maxLines = measured.lines,
+                        overflow = TextOverflow.Clip,
                     )
                 }
             }
@@ -708,6 +721,9 @@ internal fun Modifier.pageTurnGestures(
 
 /** 正文区的上下内边距，量窗口时要扣掉（与正文 Column 的 padding 保持一致）；左右来自外观设置。 */
 private const val PAGE_VERTICAL = 24f
+
+/** 正文底部再留的安全余量：防设备字体度量与测量差一两个像素时把最后一行啃掉。 */
+private val BOTTOM_SAFETY = 12.dp
 
 /** 行高没设时按 1.6 倍字号估，和 [io.github.galizhajidanbaofan.plainpage.ui.theme.PlainPageTextStyles] 的惯例一致。 */
 private fun TextStyle.lineHeightOrFallback(): androidx.compose.ui.unit.TextUnit =
