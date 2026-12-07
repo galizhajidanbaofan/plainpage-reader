@@ -21,7 +21,8 @@ import org.robolectric.annotation.GraphicsMode
  *
  * 回归目标：曾经写死 1200 字一页，而 411dp 宽的手机一屏只放得下四百多字，
  * 屏幕外的字被 `Text` 裁掉，DOCX 那种短文档于是「翻到第二页就空白」。
- * 这里把界面挂起来，抓 `onWindowChange` 实际报上来的值。
+ * 现在窗口还兼「一次读多少字」：给的是估算容量的两倍，保证一页的字一定读得全；
+ * 真正的分页由 `PageMeasure` 在排版器上实测（见 PageMeasureTest），这里只守住「别写死」这条线。
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,7 +75,8 @@ class ReaderWindowTest {
         compose.setContent(content(ReadingMode.PAGED) { reported = it })
         compose.waitForIdle()
         assertTrue("没有回调窗口大小", reported > 0)
-        assertTrue("窗口过大（会裁掉屏幕外的字）：$reported", reported <= 900)
+        // 读两屏的量：上限按「两倍估算」放宽，但仍必须与屏幕尺寸挂钩，不能回到写死的 1200+。
+        assertTrue("窗口过大（说明没按屏幕尺寸算）：$reported", reported <= 1_800)
         assertTrue("窗口过小（一页放不下正文）：$reported", reported >= PageWindow.MIN_CHARS)
     }
 

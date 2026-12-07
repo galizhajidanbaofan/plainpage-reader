@@ -74,6 +74,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 
 /**
  * 阅读页入口：只为拿到 ViewModel 与状态，界面本身交给 [ReaderContent]。
@@ -105,7 +107,7 @@ fun ReaderScreen(
         loadPictures = viewModel::picturesInChunk,
         onScrollPosition = viewModel::onScrollPosition,
         onFlushScroll = viewModel::flushScrollProgress,
-        onWindowChange = viewModel::updateWindowChars,
+        onWindowChange = viewModel::setReadWindow,
         modifier = modifier,
     )
 }
@@ -135,6 +137,7 @@ internal fun ReaderContent(
     onScrollPosition: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
     onFlushScroll: (Int, Int, Boolean) -> Unit = { _, _, _ -> },
     onWindowChange: (Int) -> Unit = {},
+    onPageMeasured: (Int) -> Unit = {},
 ) {
     var tocOpen by rememberSaveable { mutableStateOf(false) }
     // 系统返回（手势/按键）也交给导航栈弹出，这样退场动画与应用内返回完全一致，
@@ -175,8 +178,10 @@ internal fun ReaderContent(
                 LaunchedEffect(mode, availableWidthDp, availableHeightDp, fontDp, lineDp) {
                     // 字号/行距/边距一改，一屏能放的字数就变了，必须重新估窗口。
                     if (mode == ReadingMode.PAGED) {
+                        // 估算值只用来决定「一次读多少字」，真正分页由界面实测（见 PageMeasure）。
+                        // 读两倍的量，保证一页文字不会读到一半就没了。
                         onWindowChange(
-                            PageWindow.estimate(availableWidthDp, availableHeightDp, fontDp, lineDp),
+                            PageWindow.estimate(availableWidthDp, availableHeightDp, fontDp, lineDp) * 2,
                         )
                     }
                 }
@@ -201,6 +206,7 @@ internal fun ReaderContent(
                             ready = state,
                             onPrevPage = onPrevPage,
                             onNextPage = onNextPage,
+                            onPageMeasured = onPageMeasured,
                         )
 
                         ReadingMode.SCROLL -> ScrollBody(
@@ -355,21 +361,6 @@ internal fun ProgressLine(fraction: Float) {
     }
 }
 
-/** 短于此长度的行按章节标题处理，不做段首缩进。 */
-private const val HEADING_MAX_CHARS = 24
-
-/**
- * 中文排版的段首缩进：Compose 的 textIndent 只作用于整块文本，所以按行补两个全角空格。
- * 短行（章节标题、署名、诗句）不缩进——用长度做启发式，比给每行加类型标记省事且不易出错。
- */
-private fun indentParagraphs(text: String): String = text.lineSequence().joinToString("\n") { line ->
-    when {
-        line.isBlank() -> line
-        line.trim().length <= HEADING_MAX_CHARS -> line.trimStart()
-        else -> "　　" + line.trimStart()
-    }
-}
-
 /**
  * 翻页模式的一屏快照。
  *
@@ -398,6 +389,7 @@ private fun PagedBody(
     ready: ReaderUiState.Ready,
     onPrevPage: () -> Unit,
     onNextPage: () -> Unit,
+    onPageMeasured: (Int) -> Unit,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
@@ -407,8 +399,10 @@ private fun PagedBody(
     }
     val horizontalMargin = ReadingTypography.pageMargin(appearance).dp
     val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+    val measurer = rememberTextMeasurer()
+    val lossyHint = stringResource(R.string.reader_lossy)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .pageTurnGestures(
@@ -417,6 +411,18 @@ private fun PagedBody(
                 onNext = onNextPage,
             ),
     ) {
+        val density = LocalDensity.current
+        val widthPx = with(density) { (maxWidth - horizontalMargin * 2).roundToPx() }
+        val heightPx = with(density) { (maxHeight - (PAGE_VERTICAL * 2).dp).roundToPx() }
+        // 顶部那行「编码可能有误」提示会吃掉一行高度，量正文前先扣掉。
+        val hintPx = remember(lossyHint, widthPx) {
+            measurer.measure(
+                text = lossyHint,
+                style = styles.meta,
+                constraints = Constraints(maxWidth = widthPx),
+            ).size.height + with(density) { 14.dp.roundToPx() }
+        }
+
         AnimatedContent(
             targetState = PageSnapshot(
                 index = ready.pageIndex,
@@ -446,21 +452,38 @@ private fun PagedBody(
                     horizontalMargin = horizontalMargin,
                 )
             } else {
+                val textHeight = (heightPx - if (page.lossyHint) hintPx else 0).coerceAtLeast(0)
+                // 实测分页：由文本排版器决定这一屏到底能装多少字，装不下的留给下一页。
+                val measured = remember(page.text, page.lossyHint, bodyStyle, widthPx, textHeight) {
+                    PageMeasure.fitPage(
+                        measurer = measurer,
+                        raw = page.text,
+                        style = bodyStyle,
+                        widthPx = widthPx,
+                        heightPx = textHeight,
+                    )
+                }
+                LaunchedEffect(page.index, page.text, measured.consumed) {
+                    // 只有「当前这一屏」才回报消费字数；动画里正在退场的那屏不参与翻页。
+                    if (page.index == ready.pageIndex && measured.consumed > 0) {
+                        onPageMeasured(measured.consumed)
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = horizontalMargin, vertical = 24.dp),
+                        .padding(horizontal = horizontalMargin, vertical = PAGE_VERTICAL.dp),
                 ) {
                     if (page.lossyHint) {
                         Text(
-                            text = stringResource(R.string.reader_lossy),
+                            text = lossyHint,
                             style = styles.meta,
                             color = tokens.accent,
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
                     Text(
-                        text = indentParagraphs(page.text),
+                        text = measured.shown,
                         style = bodyStyle,
                         color = tokens.textPrimary,
                     )
@@ -638,7 +661,7 @@ private fun ChunkText(
         // 占位高度约等于一屏，避免加载时列表抖动；空串表示这一块本来就没有内容。
         Spacer(modifier = Modifier.height(if (loaded == null) 240.dp else 0.dp))
     } else {
-        Text(text = indentParagraphs(loaded), style = style, color = color)
+        Text(text = PageMeasure.indent(loaded), style = style, color = color)
     }
 }
 

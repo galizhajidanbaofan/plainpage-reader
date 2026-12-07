@@ -1237,3 +1237,42 @@ BUILD SUCCESSFUL in 1m 48s
 | Lint | **0 errors / 1 warning**（`ObsoleteSdkInt` 已知误报） |
 | Debug APK | **23,132,385 字节（22.06 MiB）** |
 | 截图 | **37 张**（新增 `34-reader-large-type.png`、`35-reader-left-align.png`） |
+
+## 第三十二轮实测：实测分页（修「最后一行被裁」）
+
+用户反馈：EPUB / TXT / DOCX 都有「最后一行只显示上半部分、下半截超出屏幕」的问题。
+
+根因（读代码确认）：`PagedBody` 里 `Text(...)` 没有 `maxLines`，而一屏能装多少字是
+`PageWindow.estimate()` **估算**出来的（列数 = `floor(width/fontSize)`，行数 = `floor(height/lineHeight)`，
+再乘 0.94 安全系数）。中文断行、段首「　　」缩进、行末标点、`letterSpacing`、行高取整
+都会让真实容量小于估算值，估多了的那一行就被父容器裁掉一半。
+
+改法：**不再估算，改成实测分页**。
+
+1. 新增 `ui/reader/PageMeasure.kt`：`indentWithMap()` 做段首缩进并同时记录「缩进后第 i 个字符 → 原文下标」；
+   `fitPage()` 用 `TextMeasurer` 在真实宽高约束下量一次，取「底边仍在可视高度内的最后一行」，
+   返回 `(shown, consumed)`——`shown` 是要画的字（完整行），`consumed` 是它在原文里吃掉的字数。
+2. `ReaderViewModel` 从「页码 + 固定窗口」改成「锚点 `pageStart` + 实测消费字数 `pageConsumed`」推进；
+   新增 `onPageMeasured(consumed)` / `setReadWindow(chars)`，`nextPage/prevPage/goToChapter` 全部按锚点走。
+   读取窗口 = 估算值 × 2，只决定「一次读多少字」，不再决定页面边界。
+3. `PagedBody` 用 `BoxWithConstraints` 量出内容区像素尺寸（扣掉左右页边距与上下留白，lossy 提示再扣一行），
+   调 `PageMeasure.fitPage()`，渲染 `measured.shown`，并通过 `LaunchedEffect` 把 `consumed` 回报给 ViewModel。
+4. 回归测试 `PageMeasureTest`（4 例）：长文截断后「这一屏在同样约束下**不再溢出**」、
+   短文不截断、缩进规则、缩进映射表单调且不越界。
+5. 新增截图 `36-reader-full-page.png`：满屏长文，肉眼确认最后一行完整、下方留白存在。
+
+命令与结果：
+
+```
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+BUILD SUCCESSFUL in 1m 16s
+```
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **349 个 / 52 个测试类 / 0 失败**（新增 `PageMeasureTest` 4 例、满屏长文截图 1 张） |
+| Lint | **0 errors / 1 warning**（`ObsoleteSdkInt` 已知误报） |
+| Debug APK | **23,132,385 字节（22.06 MiB）** |
+| 截图 | **38 张**（新增 `36-reader-full-page.png`） |
+
+> 遗留：`ui/reader/PageSlots.kt` 与其测试已无调用方（插图不再通过「槽位」编排，改由 `pendingPicture` 串行插入）。删除属独立授权操作，等确认后再清理。

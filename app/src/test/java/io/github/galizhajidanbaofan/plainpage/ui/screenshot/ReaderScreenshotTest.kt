@@ -108,6 +108,21 @@ class ReaderScreenshotTest {
     }
 
     @Test
+    fun readerFullPage() {
+        val long = buildString {
+            repeat(24) { index ->
+                appendLine("第 ${index + 1} 段：那年冬天来得格外早，十月末就落了一场雪，把整条街压得安静下来，连挑担卖豆腐的都不肯出门。")
+                appendLine("他坐在窗边，手里的书翻到第三十七页，却一个字也没读进去——楼上那户人家的收音机又在放同一段戏。")
+            }
+        }
+        render(
+            state = ready().copy(text = long, charCount = long.length, canNext = true),
+            tokens = ThemeTokensCatalog.Light,
+            file = "36-reader-full-page.png",
+        )
+    }
+
+    @Test
     fun readerPageLight() = render(ready(), ThemeTokensCatalog.Light, "06-reader-light.png")
 
     @Test

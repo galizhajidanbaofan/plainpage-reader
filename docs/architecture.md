@@ -77,19 +77,26 @@ Room(book 行) ──find()──▶ ReaderViewModel ──engineFactory──�
                      ReaderUiState.Ready ──▶ ReaderContent（纯展示）
 ```
 
-- **翻页不重开文件**：`TxtPageReader` 用随机访问的缓冲读，一次只取 `ReaderPager.DEFAULT_WINDOW_CHARS = 1200` 个字符。
+- **翻页不重开文件**：`TxtPageReader` 用随机访问的缓冲读，一次只取一个「读取窗口」（默认 `ReaderPager.DEFAULT_WINDOW_CHARS = 1200`，界面上报后约为两屏的字数）。
 - **进度写回由引擎外抛**：引擎不认识 Room，构造时注入 `progressSink`，组合根把它接到 `BookRepository.saveLocation`。
-- **恢复进度先对齐页首**：`ReaderPager.clampToPage(charOffset)` 保证「存下的偏移」和「重开后的窗口起点」是同一个，字体大小变了也不会错位到半句话。
+- **恢复进度落到字符锚点**：`ReaderViewModel` 用引擎的 `charOffsetOf(location)` 把 locator 换回字符偏移，作为 `pageStart`；换字号、换设备都从同一个字符开始，不会错位到半句话。
 - **UI 只吃状态**：`ReaderContent` 不碰文件、不碰数据库，所以截图测试可以直接喂假状态。
 
-为什么用「固定字符窗口」而不是「按屏幕高度分页」：前者与字体、字号、屏幕密度无关，同一份进度在任何设备上都能恢复到同一段文字；后者必须排版完成才知道一页多少字，进度会跟着设备变。
+分页分两步，各管一件事：
+
+1. **读取窗口（字符）**：`ReaderViewModel` 一次从引擎取「估算一屏字数 × 2」的字，够一屏用，又与字体/屏幕无关。
+2. **实测分页（像素）**：`ReaderContent` 把这一窗字交给 `TextMeasurer`，在真实宽高约束下量一次，`PageMeasure.fitPage()` 取「底边仍在可视高度内的最后一行」，多出来的字留给下一页，并把**这一页实际消费的字符数**回报给 ViewModel（`onPageMeasured`）。
+
+为什么最后要实测：按字符数估一屏容量永远算不准——中文断行、段首缩进、行末标点、字号与行高的取整都会让真实容量偏离估算值，估多了最后一行就被父容器裁掉半截（这正是用户报过的「最后一行只显示上半部分」）。实测的代价是每页多一次文本测量（几十微秒），换来的是屏幕上的最后一行永远是完整的一行。
+
+进度仍然只存**字符偏移**（`ReadingLocation` 的 charOffset / locator），与设备、字号无关；`PageMeasure.indentWithMap()` 会把「截断位置」精确映射回原文下标，所以换设备恢复时不会错位到半句话中间。
 
 ### 两种阅读模式：一套坐标，两套骨架
 
 `ReadingMode` 从 `AppearanceState` 读出来（`SettingsScreen` 里切换），只影响 `ReaderContent` 用哪套骨架，不影响引擎、进度、目录：
 
 ```
-ReaderUiState.Ready ──mode==PAGED──▶ PagedBody：AnimatedContent + 固定字符窗口
+ReaderUiState.Ready ──mode==PAGED──▶ PagedBody：AnimatedContent + 实测分页（PageMeasure）
                     └─mode==SCROLL─▶ ScrollBody：LazyColumn + 定长分块（ScrollChunkMath.CHUNK_CHARS = 1500）
 ```
 

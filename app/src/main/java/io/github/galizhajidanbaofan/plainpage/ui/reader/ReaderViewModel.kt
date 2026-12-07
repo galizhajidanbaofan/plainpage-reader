@@ -79,12 +79,28 @@ class ReaderViewModel(
     private val renderLock = Mutex()
 
     private var engine: ReaderEngine? = null
-    private var pager: ReaderPager? = null
     /** 当前书的插图锚点（按字符偏移升序）；TXT 为空。 */
     private var pictures: List<PictureRef> = emptyList()
-    /** 翻页模式的屏序列：正文屏 + 插图纸。插图纸排在它所属正文屏之后。 */
-    private var slots: List<PageSlots.Slot> = emptyList()
-    private var slotIndex: Int = 0
+    /** 全文长度：进度的分母，也决定「还有没有下一页」。 */
+    private var charCount: Int = 0
+    /**
+     * 一次交给界面去量的字数量。
+     *
+     * 必须**大于**一屏真实容量，否则一页还没量到结尾字就没了；界面按估算容量的两倍设置。
+     */
+    private var readWindow: Int = ReaderPager.DEFAULT_WINDOW_CHARS
+    /** 当前页在全文里的起点。翻页就是拿它当锚点往前走。 */
+    private var pageStart: Int = 0
+    /** 当前页还没被截断的原文，界面量完回报实际消费了多少。 */
+    private var pageText: String = ""
+    /** 当前页实测消费的原文长度；0 表示界面还没量。 */
+    private var pageConsumed: Int = 0
+    /** 翻过的页起点，往回翻时直接取，不必重新量。 */
+    private val pageStarts = ArrayList<Int>()
+    private var pageIndex: Int = 0
+    /** 当前页正文里有一张图还没展示：下一屏先给图，再接着往后走。 */
+    private var pendingPicture: PictureRef? = null
+    private val shownPictures = HashSet<Int>()
     /** 插图解码缓存：按路径存，容量很小——同时只可能看到一两张。 */
     private val pictureCache = object : LinkedHashMap<String, ImageBitmap>(4, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>): Boolean =
@@ -92,7 +108,6 @@ class ReaderViewModel(
     }
     private var chapters: List<ReaderChapter> = emptyList()
     private var title: String = ""
-    private var startChar: Int = 0
 
     /** 滚动模式顶部的细进度线；翻页模式不读它。 */
     private val _scrollFraction = MutableStateFlow(0f)
@@ -152,69 +167,174 @@ class ReaderViewModel(
             _state.value = ReaderUiState.Failed(ReaderException.Reason.EMPTY_CONTENT)
             return
         }
-        val activePager = ReaderPager(paginated.charCount)
-        pager = activePager
+        charCount = paginated.charCount
         pictures = (paginated as? PictureSource)?.pictures.orEmpty()
-        slots = PageSlots.build(
-            pageCount = activePager.pageCount,
-            windowChars = activePager.windowChars,
-            pictures = pictures,
-            startOfPage = activePager::startOf,
-        )
-
-        val restoredOffset = created.restoreProgress()?.let(paginated::charOffsetOf)
-        startChar = activePager.clampToPage(restoredOffset ?: 0)
-        slotIndex = PageSlots.slotOfPage(slots, activePager.pageOf(startChar))
+        val restored = created.restoreProgress()?.let(paginated::charOffsetOf) ?: 0
+        pageStart = restored.coerceIn(0, maxOf(0, charCount - 1))
+        pageStarts.clear()
+        pageIndex = 0
+        pendingPicture = null
+        shownPictures.clear()
         render()
     }
 
     /** 重新读一次当前窗口；翻页、跳章、初次打开都走这里。 */
     private suspend fun render() = renderLock.withLock {
-        val paginated = engine as? PaginatedEngine
-        val activePager = pager
-        if (paginated == null || activePager == null) return@withLock
-
-        val slot = slots.getOrNull(slotIndex)
-        // 插图纸没有自己的字符坐标，就用图所在的那个间隙当锚点：进度、目录、章节名都还能对。
-        val anchor = when (slot) {
-            is PageSlots.Slot.Picture -> slot.ref.at.coerceIn(0, maxOf(0, activePager.charCount - 1))
-            is PageSlots.Slot.Text -> slot.startChar
-            null -> startChar
-        }
-        startChar = anchor
-        val chapter = chapters.lastOrNull { it.charStart <= anchor } ?: chapters.firstOrNull()
-        // 已经是最后一屏：进度必须显示 100%，否则读者永远差最后一点（末屏起点 < 全文长度）。
-        val fraction = ScrollChunkMath.pageFraction(
-            fraction = activePager.fraction(anchor),
-            isLastPage = slotIndex >= slots.lastIndex,
-        )
-        paginated.positionOf(anchor)?.let { location ->
-            paginated.saveProgress(location, fraction)
-        }
-
-        val picture = (slot as? PageSlots.Slot.Picture)?.let { decodePicture(it.ref) }
-        // 图片解不出来（损坏、格式不支持）时退回这一屏的正文，不留空白页。
-        val text = if (slot is PageSlots.Slot.Picture && picture != null) {
-            ""
-        } else {
-            paginated.readText(anchor, activePager.windowChars)
-        }
+        val paginated = engine as? PaginatedEngine ?: return@withLock
+        val text = paginated.readText(pageStart, readWindow)
+        pageText = text
+        pageConsumed = 0
+        pendingPicture = null
+        val chapter = chapters.lastOrNull { it.charStart <= pageStart } ?: chapters.firstOrNull()
+        val atEnd = pageStart + text.length >= charCount
+        val fraction = ScrollChunkMath.pageFraction(fraction = startFraction(), isLastPage = atEnd)
+        paginated.positionOf(pageStart)?.let { paginated.saveProgress(it, fraction) }
 
         _state.value = ReaderUiState.Ready(
             title = title,
             chapterTitle = chapter?.title.orEmpty(),
             chapters = chapters,
             text = text,
-            pageIndex = slotIndex,
-            pageCount = slots.size,
+            pageIndex = pageIndex,
+            pageCount = estimatedPageCount(),
             fraction = fraction,
-            canPrev = slotIndex > 0,
-            canNext = slotIndex < slots.lastIndex,
+            canPrev = pageIndex > 0,
+            canNext = !atEnd,
             lossyDecoding = paginated.lossyDecoding,
-            picture = picture?.bitmap,
-            pictureCaption = picture?.caption,
-            charCount = activePager.charCount,
-            anchorChar = anchor,
+            charCount = charCount,
+            anchorChar = pageStart,
+        )
+        _scrollFraction.value = fraction
+    }
+
+    private fun startFraction(): Float =
+        if (charCount <= 0) 0f else (pageStart.toFloat() / charCount).coerceIn(0f, 1f)
+
+    private fun estimatedPageCount(): Int =
+        if (charCount <= 0) 0 else (charCount + readWindow - 1) / readWindow
+
+    /**
+     * 界面量完一屏后回报：这一页在原文里实际消费了多少字。
+     *
+     * 分页的真正依据是「文本排版器排出来多少」，不是估算。界面量完才知道下一页从哪开始，
+     * 所以这里除了记账，还要顺手决定「这一页里有没有插图要单独占一屏」。
+     */
+    fun onPageMeasured(consumed: Int) {
+        if (consumed <= 0) return
+        pageConsumed = consumed.coerceAtMost(pageText.length)
+        val ready = _state.value as? ReaderUiState.Ready ?: return
+        val picture = pictures.firstOrNull {
+            it.at >= pageStart && it.at < pageStart + pageConsumed && it.at !in shownPictures
+        }
+        pendingPicture = picture
+        val hasMoreText = pageStart + pageConsumed < charCount
+        // 总页数没法在打开时算准（要排完整个文件），但拿「刚量出来的这页字数」估计，
+        // 比拿读取窗口估要贴近真实——读取窗口是两屏的量，用它算会把页数报成一半。
+        val pages = if (pageConsumed > 0) {
+            ((charCount + pageConsumed - 1) / pageConsumed).coerceAtLeast(1)
+        } else {
+            ready.pageCount
+        }
+        _state.value = ready.copy(
+            pageIndex = pageIndex,
+            pageCount = pages,
+            canNext = hasMoreText || picture != null,
+            fraction = ScrollChunkMath.pageFraction(
+                fraction = startFraction(),
+                isLastPage = !hasMoreText,
+            ),
+        )
+    }
+
+    /**
+     * 界面按当前字号/行距/边距算出的读取窗口（要比一屏容量大）。
+     * 字号变大时窗口跟着变小，早读的正文才不至于白读；变了就补一次读取。
+     */
+    fun setReadWindow(chars: Int) {
+        val next = chars.coerceIn(MIN_READ_WINDOW, MAX_READ_WINDOW)
+        if (next == readWindow) return
+        readWindow = next
+        if (pageText.length < next && pageStart + pageText.length < charCount) {
+            viewModelScope.launch { render() }
+        }
+    }
+
+    fun nextPage() {
+        val ready = _state.value as? ReaderUiState.Ready ?: return
+        // 已经在插图屏上：再点「下一页」由 UI 的左右手势决定回正文，这里不重复推进。
+        if (ready.picture != null) return
+        pendingPicture?.let { ref ->
+            shownPictures.add(ref.at)
+            pendingPicture = null
+            viewModelScope.launch { showPicture(ref) }
+            return
+        }
+        val consumed = if (pageConsumed > 0) pageConsumed else pageText.length
+        if (consumed <= 0 || pageStart + consumed >= charCount) return
+        pageStarts.add(pageStart)
+        pageIndex++
+        pageStart += consumed
+        viewModelScope.launch { render() }
+    }
+
+    fun prevPage() {
+        val ready = _state.value as? ReaderUiState.Ready ?: return
+        if (ready.picture != null) {
+            // 从插图屏退回它所属的那一页正文。
+            viewModelScope.launch { render() }
+            return
+        }
+        when {
+            pageStarts.isNotEmpty() -> {
+                pageStart = pageStarts.removeAt(pageStarts.lastIndex)
+                if (pageIndex > 0) pageIndex--
+            }
+
+            pageStart > 0 -> {
+                // 没走过的页可退：按读取窗口往回退一格。宁可多看到一点已读内容，也绝不跳字。
+                pageStart = (pageStart - readWindow).coerceAtLeast(0)
+                pageIndex = 0
+            }
+
+            else -> return
+        }
+        viewModelScope.launch { render() }
+    }
+
+    fun goToChapter(index: Int) {
+        val target = chapters.getOrNull(index) ?: return
+        pageStart = target.charStart.coerceIn(0, maxOf(0, charCount - 1))
+        pageStarts.clear()
+        pageIndex = 0
+        viewModelScope.launch { render() }
+    }
+
+    /** 正文里夹着的插图：单独占一屏，位置在它所属正文页之后。 */
+    private suspend fun showPicture(ref: PictureRef) {
+        val picture = decodePicture(ref)
+        if (picture == null) {
+            // 图解不出来就跳过，别留一屏空白。
+            render()
+            return
+        }
+        val paginated = engine as? PaginatedEngine ?: return
+        val fraction = if (charCount <= 0) 0f else (ref.at.toFloat() / charCount).coerceIn(0f, 1f)
+        paginated.positionOf(ref.at)?.let { paginated.saveProgress(it, fraction) }
+        _state.value = ReaderUiState.Ready(
+            title = title,
+            chapterTitle = chapters.lastOrNull { it.charStart <= ref.at }?.title.orEmpty(),
+            chapters = chapters,
+            text = "",
+            pageIndex = pageIndex,
+            pageCount = estimatedPageCount(),
+            fraction = fraction,
+            canPrev = true,
+            canNext = pageStart + pageConsumed < charCount,
+            lossyDecoding = paginated.lossyDecoding,
+            picture = picture.bitmap,
+            pictureCaption = picture.caption,
+            charCount = charCount,
+            anchorChar = ref.at,
         )
         _scrollFraction.value = fraction
     }
@@ -243,53 +363,6 @@ class ReaderViewModel(
     }
 
     /**
-     * 界面量出真实可用尺寸后，把「一屏多少字」告诉这里。
-     *
-     * 为什么必须由界面给：固定字符窗口一旦大于一屏，屏幕外的字就会被 `Text` 裁掉，
-     * 翻页时整段丢失（DOCX 那种 700 字的文档会出现「第一页有字、第二页空白」）。
-     * 窗口变了要重建页序列，但阅读位置（字符偏移）保持不变，所以用户不会跳走。
-     */
-    fun updateWindowChars(chars: Int) {
-        if (chars <= 0) return
-        val paginated = engine as? PaginatedEngine ?: return
-        val current = pager ?: return
-        if (current.windowChars == chars) return
-        val rebuilt = ReaderPager(paginated.charCount, chars)
-        pager = rebuilt
-        slots = PageSlots.build(
-            pageCount = rebuilt.pageCount,
-            windowChars = rebuilt.windowChars,
-            pictures = pictures,
-            startOfPage = rebuilt::startOf,
-        )
-        val target = rebuilt.clampToPage(startChar)
-        startChar = target
-        slotIndex = PageSlots.slotOfPage(slots, rebuilt.pageOf(target))
-        viewModelScope.launch { render() }
-    }
-
-    fun nextPage() {
-        if (slotIndex >= slots.lastIndex) return
-        slotIndex++
-        viewModelScope.launch { render() }
-    }
-
-    fun prevPage() {
-        if (slotIndex <= 0) return
-        slotIndex--
-        viewModelScope.launch { render() }
-    }
-
-    fun goToChapter(index: Int) {
-        val target = chapters.getOrNull(index) ?: return
-        val activePager = pager ?: return
-        // 滚动模式不按页对齐：直接落到章节起点所在的块，少丢一句话。
-        startChar = activePager.clampToPage(target.charStart)
-        slotIndex = PageSlots.slotOfPage(slots, activePager.pageOf(startChar))
-        viewModelScope.launch { render() }
-    }
-
-    /**
      * 滚动模式取一块正文。命中缓存直接返回，否则让引擎读一次并缓存。
      *
      * 这里不在锁里做 IO：同一块被两个 item 同时请求时最多重复读一次，
@@ -310,8 +383,7 @@ class ReaderViewModel(
      * 用户停下 300ms 之后写一次，退出时 ViewModel 被清掉之前还会再落一次。
      */
     fun onScrollPosition(charOffset: Int, charCount: Int, atEnd: Boolean = false) {
-        val pager = pager ?: return
-        val fraction = ScrollChunkMath.fraction(charOffset, maxOf(charCount, pager.charCount), atEnd)
+        val fraction = ScrollChunkMath.fraction(charOffset, maxOf(charCount, this.charCount), atEnd)
         _scrollFraction.value = fraction
         val paginated = engine as? PaginatedEngine ?: return
         pendingSave?.cancel()
@@ -334,6 +406,10 @@ class ReaderViewModel(
     /** 一屏的种类。 */
     companion object {
         private const val MAX_CACHED_CHUNKS = 24
+
+        /** 一次读取量的上下限：太小会一页读两次，太大会把长文按秒级复制。 */
+        private const val MIN_READ_WINDOW = 400
+        private const val MAX_READ_WINDOW = 6_000
         private const val MAX_CACHED_PICTURES = 6
         private const val SAVE_DEBOUNCE_MS = 300L
 
