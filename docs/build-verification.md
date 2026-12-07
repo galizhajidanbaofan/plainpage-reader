@@ -1162,3 +1162,47 @@ because the return value of "LibraryViewModel.getCategories()" is null
 
 - 真机 SurfaceView 的实际 FIT 结果、以及 MIUI/HyperOS 上 `RenderEffect` 的模糊强度（离屏能跑，真机需手感确认）。
 - 首页标题栏玻璃在滚动中的实时采样帧率（离屏是静态帧）。
+
+## 第三十轮实测（2026-12-07）：视频改用 PlayerView 保比例 + 两页顶部避开标题栏 + 玻璃默认开启
+
+起因：用户实测「横竖视频都被拉伸、没有黑边」「最近与设置内容顶部被标题栏遮挡」「玻璃改为默认开启」。
+
+1. **视频比例**。之前的 `androidx.media3.ui.compose.PlayerSurface` 只是把 Surface 交给 SurfaceView，
+   **不负责保比例**——Surface 多大画面就拉成多大，所以横竖都铺满、看不出黑边。
+   试图自己算比例时又发现 `androidx.media3.common.VideoSize` 的 `unappliedRotationDegrees`
+   在构造器里就被丢弃（`javap -p -c` 反编译 `media3-common` 确认恒为 0），旋转语义不可信。
+   最终引入 `androidx.media3:media3-ui:1.11.1`，见 `MediaPlayerScreen.kt`：
+   ```kotlin
+   AndroidView(
+       factory = { context -> PlayerView(context).apply {
+           useController = false
+           resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+           setShutterBackgroundColor(android.graphics.Color.BLACK)
+           setBackgroundColor(android.graphics.Color.BLACK)
+       } },
+       update = { view -> view.player = player },
+       modifier = Modifier.fillMaxSize(),
+   )
+   ```
+   依赖需要联网拉取一次（`--offline` 会报 `media3-ui-1.11.1.aar ... No cached version available`，
+   同时拉入 `recyclerview-1.3.0`、`customview-1.0.0`），之后已进本地缓存，可继续离线构建。
+   新增许可证行见 `THIRD-PARTY-NOTICES.md` 第 35–36 行。
+
+2. **两页顶部被遮挡**。`RecentScreen` / `SettingsScreen` 用的是 `GlassHeaderBlockHeight`（84dp，
+   **不含状态栏**），而标题栏真实高度是「状态栏 + 84dp」。两处都改成 `glassHeaderPadding(GlassHeaderBlockHeight)`。
+
+3. **玻璃默认开启**。`Appearance.glass` 默认值 `false → true`，`AppearanceSaver` 的兜底同样改 `true`。
+
+命令与结果：
+
+```
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+BUILD SUCCESSFUL in 2m 13s
+```
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **335 个 / 49 个测试类 / 0 失败** |
+| Lint | **0 errors / 1 warning**（`ObsoleteSdkInt`，自适应图标目录的已知误报） |
+| Debug APK | **22,908,991 字节（21.85 MiB）**，比上一轮 +88 KB（media3-ui + recyclerview） |
+

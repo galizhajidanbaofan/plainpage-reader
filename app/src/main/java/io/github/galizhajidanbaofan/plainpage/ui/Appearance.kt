@@ -31,8 +31,8 @@ data class AppearanceState(
     val shelfLayout: ShelfLayout = ShelfLayout.LIST,
     val readingMode: ReadingMode = ReadingMode.PAGED,
     val font: ReadingFont = ReadingFont.SYSTEM,
-    /** 玻璃效果：导航栏/标签栏用半透明材质（不是真的背景模糊，见 docs/design-system.md）。 */
-    val glass: Boolean = false,
+    /** 玻璃效果：标题栏/标签栏用磨砂材质，默认开启（见 docs/design-system.md）。 */
+    val glass: Boolean = true,
 )
 
 val LocalAppearance = staticCompositionLocalOf { AppearanceState() }
@@ -51,7 +51,7 @@ val AppearanceSaver: Saver<AppearanceState, Any> = listSaver(
                 ?: ReadingMode.PAGED,
             font = saved.getOrNull(3)?.toString()?.let { runCatching { ReadingFont.valueOf(it) }.getOrNull() }
                 ?: ReadingFont.SYSTEM,
-            glass = saved.getOrNull(4)?.toString()?.toBooleanStrictOrNull() ?: false,
+            glass = saved.getOrNull(4)?.toString()?.toBooleanStrictOrNull() ?: true,
         )
     },
 )

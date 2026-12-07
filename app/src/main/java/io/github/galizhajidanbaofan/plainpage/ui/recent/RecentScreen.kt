@@ -47,6 +47,7 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.GlassScreen
 import io.github.galizhajidanbaofan.plainpage.ui.components.GlassHeaderBlockHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import io.github.galizhajidanbaofan.plainpage.ui.components.glassHeaderPadding
 
 /**
  * 最近阅读。按最近打开时间倒序，点一行就接着上次的位置读。
@@ -63,7 +64,7 @@ fun RecentScreen(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    val headerHeight = GlassHeaderBlockHeight
+    val headerHeight = glassHeaderPadding(GlassHeaderBlockHeight)
     Surface(color = tokens.paper, modifier = modifier.fillMaxSize()) {
         GlassScreen(
             header = {

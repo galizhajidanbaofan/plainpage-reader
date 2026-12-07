@@ -41,8 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,8 +65,6 @@ import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import io.github.galizhajidanbaofan.plainpage.R
 import io.github.galizhajidanbaofan.plainpage.di.AppContainer
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderException
@@ -79,6 +77,11 @@ import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalTextStyles
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosIcons
 import io.github.galizhajidanbaofan.plainpage.ui.theme.LocalThemeTokens
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 
 private val PAGE_MARGIN = 22.dp
 
@@ -413,8 +416,9 @@ private fun VideoBody(
         }
     }
 
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // 舞台占满「控制条之外」的全部空间，背景纯黑；画面由播放器自己按视频真实宽高比
+        // 舞台占满「控制条之外」的全部空间，背景纯黑；按视频真实宽高比居中 fit。
         // 居中 letterbox。不自己算舞台尺寸：容器元数据不可靠（竖屏录像常写成
         // 1920×1080 + rotation=90），算错就会把画面拉扁或裁掉，正是之前竖屏播放比例不对的原因。
         Box(
@@ -425,10 +429,20 @@ private fun VideoBody(
             contentAlignment = Alignment.Center,
         ) {
             if (player != null) {
-                PlayerSurface(
-                    player = player,
+                // 用官方的 PlayerView + RESIZE_MODE_FIT：解码尺寸、旋转角、非方像素都由它自己算，
+                // 画面按原始比例居中、多余部分留黑边。之前用 PlayerSurface 直接铺满，
+                // Surface 多大画面就拉成多大，横竖视频都会被拉伸（用户实测）。
+                AndroidView(
+                    factory = { context ->
+                        PlayerView(context).apply {
+                            useController = false
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(android.graphics.Color.BLACK)
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                        }
+                    },
+                    update = { view -> view.player = player },
                     modifier = Modifier.fillMaxSize(),
-                    surfaceType = SURFACE_TYPE_SURFACE_VIEW,
                 )
             }
             if (!state.subtitle.isNullOrBlank()) {

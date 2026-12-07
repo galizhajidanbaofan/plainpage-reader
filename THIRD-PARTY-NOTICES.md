@@ -32,6 +32,8 @@
 | Compose UI Test（ui-test-junit4 / ui-test-manifest） | 随 Compose BOM `2026.09.00` | Apache-2.0 | Google 官方 androidx 组件 | testImplementation / debugImplementation（不进 release APK） |
 | Media3：exoplayer / extractor / ui-compose / session | `androidx.media3:*:1.11.1`（exoplayer / extractor / ui-compose / session） | Apache-2.0 | 四个 POM 的 `<licenses>` 逐个直接核实（均为 `The Apache Software License, Version 2.0`，见 https://dl.google.com/dl/android/maven2/androidx/media3/media3-exoplayer/1.11.1/media3-exoplayer-1.11.1.pom 等同路径） | implementation（媒体条目用；只播放本地文件） |
 | Media3 传递依赖：common / common-ktx / container / decoder / datasource / database | `androidx.media3:*:1.11.1`（实测解析出 10 个 media3 模块，版本一致） | Apache-2.0 | 与上面同源（AndroidX 统一许可）；`./gradlew app:dependencies --configuration debugRuntimeClasspath` 实测清单见 docs/build-verification.md | implementation |
+| Media3 UI（含 PlayerView） | `androidx.media3:media3-ui:1.11.1` | Apache-2.0 | POM `<licenses>` 为 `The Apache Software License, Version 2.0`（https://dl.google.com/dl/android/maven2/androidx/media3/media3-ui/1.11.1/media3-ui-1.11.1.pom）；用于视频「按原始比例黑边播放」（`AspectRatioFrameLayout.RESIZE_MODE_FIT`），替代之前手工算比例的做法 | implementation |
+| Media3 UI 的传递依赖：recyclerview / customview / customview-poolingcontainer | `androidx.recyclerview:recyclerview:1.3.0`、`androidx.customview:customview:1.0.0`、`androidx.customview:customview-poolingcontainer:1.0.0` | Apache-2.0 | `./gradlew app:dependencies --configuration debugRuntimeClasspath` 实测拉入（PlayerView 的菜单用 RecyclerView 实现） | implementation（传递） |
 
 ### 随应用分发的非代码资源
 

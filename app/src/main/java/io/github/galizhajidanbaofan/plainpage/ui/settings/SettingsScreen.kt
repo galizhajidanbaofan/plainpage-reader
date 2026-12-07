@@ -36,6 +36,7 @@ import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingTheme
 import io.github.galizhajidanbaofan.plainpage.ui.components.GlassScreen
 import io.github.galizhajidanbaofan.plainpage.ui.components.GlassHeaderBlockHeight
 import androidx.compose.foundation.layout.padding
+import io.github.galizhajidanbaofan.plainpage.ui.components.glassHeaderPadding
 
 /**
  * 设置。按 iOS「设置」的 insets 分组组织：小标题 + 白卡 + 发丝线，
@@ -75,7 +76,7 @@ fun SettingsScreen(
         Column(
             modifier = contentModifier
                 .verticalScroll(rememberScrollState())
-                .padding(top = GlassHeaderBlockHeight),
+                .padding(top = glassHeaderPadding(GlassHeaderBlockHeight)),
         ) {
 
             IosSectionHeader(text = stringResource(R.string.settings_reading_theme))

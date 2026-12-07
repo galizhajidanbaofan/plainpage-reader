@@ -104,6 +104,7 @@ dependencies {
     // 媒体条目（有声书 / 视频）用官方 Media3（Apache-2.0）。全部走本地文件，不联网。
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.extractor)
+    implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.ui.compose)
     implementation(libs.androidx.media3.session)
     implementation(libs.haze.core)
