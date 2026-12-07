@@ -101,17 +101,19 @@ private const val ROUTE_CATEGORIES = "categories"
 
 @Composable
 fun PlainPageApp() {
-    // 阶段 1：外观状态暂存内存；阶段 2 换成 AppearanceRepository + DataStore。
-    var appearance by rememberSaveable(stateSaver = AppearanceSaver) {
-        mutableStateOf(AppearanceState())
-    }
-    val tokens = ThemeTokensCatalog.of(appearance.theme)
-    val navController = rememberNavController()
-
     val context = LocalContext.current
     val container = remember(context) {
         (context.applicationContext as PlainPageApplication).container
     }
+    // 首帧同步读一次落盘设置（只读 9 个标量，代价可以忽略），避免先闪一下默认配色；
+    // rememberSaveable 仍然保留，配置变更/进程内重建时不需要再碰文件。
+    var appearance by rememberSaveable(stateSaver = AppearanceSaver) {
+        mutableStateOf(container.appearanceStore.load())
+    }
+    // 每次改动异步写回，写盘失败不影响当前界面（下次启动回到默认值，不会崩）。
+    LaunchedEffect(appearance) { container.appearanceStore.save(appearance) }
+    val tokens = ThemeTokensCatalog.of(appearance.theme)
+    val navController = rememberNavController()
     val libraryViewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.factory(container))
     val shelf by libraryViewModel.shelf.collectAsStateWithLifecycle()
     val recent by libraryViewModel.recent.collectAsStateWithLifecycle()

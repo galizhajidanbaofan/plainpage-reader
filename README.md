@@ -17,7 +17,7 @@
 
 ## 状态（务必先读）
 
-**当前：界面在 2026-12-06 改成 iOS 风格（大标题 + 分组列表 + 分段控件 + 底部标签栏，见 [docs/design-system.md](docs/design-system.md)），构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、进度写回与恢复都在代码里跑通并有单测。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画；有声书还能读章节（MP4 `chpl` / MP3 `ID3 CHAP`）做目录跳章、有睡眠定时（15/30/45/60 分，到点暂停），导入时把内嵌的标题与作者回写到书架。** 下表是诚实进度。
+**当前：界面在 2026-12-06 改成 iOS 风格（大标题 + 分组列表 + 分段控件 + 底部标签栏，见 [docs/design-system.md](docs/design-system.md)），构建通过，书架/导入/最近阅读已落地，TXT / EPUB / PDF 三种格式都能真的打开——TXT 与 EPUB 有分章目录与跳章，PDF 按页渲染并可按页码跳转；两种阅读模式（左右翻页 / 上下滚动）、EPUB 内插图（整页显示）、内置字体切换、字号/行距/页边距/两端对齐四档排版、进度写回与恢复都在代码里跑通并有单测；外观设置写进 `filesDir/settings/appearance.properties`，重启后保持。DOCX / ODT / RTF / Markdown / HTML 走「整篇抽成纯文本」的同一条阅读链路（共用字符窗口、目录与进度）；CBZ 漫画包与 PDF 共用同一套「一页一张位图」阅读页；媒体条目（有声书 M4A/MP3/FLAC/OGG/WAV、视频 MP4/MKV/WebM/MOV/TS/FLV）跑通了播放页、倍速、±15 秒、进度记忆、封面抽取，以及外挂字幕（同名 .srt/.vtt/.ass 自动挂载、可开关）、MediaSession 后台播放与锁屏控制、视频画中画；有声书还能读章节（MP4 `chpl` / MP3 `ID3 CHAP`）做目录跳章、有睡眠定时（15/30/45/60 分，到点暂停），导入时把内嵌的标题与作者回写到书架。** 下表是诚实进度。
 
 | 能力 | 代码 | 构建 | 真机验收 |
 |---|---|---|---|
@@ -67,7 +67,7 @@
 | 媒体元数据回写书架（内嵌标题 / 作者，导入时补空字段） | ✅ | ✅ 通过（编译；未上设备） | 未验证 |
 | 性能目标（冷启动 <2s、大文件不 ANR） | 未开始 | — | **未测量** |
 
-已实测（2026-12-07）：`assembleDebug` 产出 **21.85 MiB / 22,908,991 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**335 个单元测试全通过（49 个测试类）**（含 35 张离屏截图、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、画中画宽高比夹紧）；`lintDebug` **0 errors / 1 warning**（自适应图标目录的 `ObsoleteSdkInt` 误报，已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
+已实测（2026-12-07）：`assembleDebug` 产出 **22.06 MiB / 23,132,385 字节** debug APK（其中约 5.8 MB 内置楷体字体、约 3.1 MiB 是 Media3，见下）；**344 个单元测试全通过（51 个测试类）**（含 37 张离屏截图、设置项落盘的读写/坏文件回落、字号与行距的换算、TXT 与 EPUB 各自的「存进度→重开→同一屏」闭环、翻页手势的点击/滑动分区、滚动模式的分块换算、插图的提取/落位/整页编排/标题去重/纯图页不建章、EPUB 的 ZIP 穿越 / XXE / 超限 / 损坏用例、PDF 的渲染尺寸换算与页码夹紧、封面抽取与 400px 降采样、DOCX/Markdown/HTML/ODT/RTF 的段落抽取 / 章节切分 / 编码回退 / 损坏与空文档、CBZ 的自然序排页与降采样解码、媒体进度编码与倍速/跳转/时间格式换算、媒体章节的 chpl/CHAP 解析与睡眠定时换算、画中画宽高比夹紧）；`lintDebug` **0 errors / 1 warning**（自适应图标目录的 `ObsoleteSdkInt` 误报，已知取舍）；APK `minSdkVersion 26`、`targetSdkVersion 37`、**无 `INTERNET` 权限、无存储权限**。完整命令与原始输出见 [docs/build-verification.md](docs/build-verification.md)，分层与线程模型见 [docs/architecture.md](docs/architecture.md)，工具链细节见 [docs/environment.md](docs/environment.md)。
 
 > **媒体依赖已就位（2026-12-04）**：为「媒体条目」（有声书 / 视频）引入了官方 Media3，实测解析出 10 个 `androidx.media3:*:1.11.1` 模块（Apache-2.0，见 THIRD-PARTY-NOTICES.md）。加上依赖但**还没写媒体功能代码**时，debug APK 从 18,174,461 字节涨到 **21,452,460 字节（20.46 MiB）**，即约 +3.1 MiB；release 走 R8 后增幅会小一些，但「包体已经在 20 MB 一档」这件事要先知道。Media3 会把 `ACCESS_NETWORK_STATE` 合并进来，已用 `tools:node="remove"` 显式移除，合并后只剩 `WAKE_LOCK`（后台播放需要）。
 
@@ -151,7 +151,7 @@
 
 ### P1
 
-页面设置（字体 / 字号 / 行距 / 页边距 / 对齐 / 主题 / 翻页或滚动 / 亮度）、书架列表与网格切换、阅读主题切换（浅色 / 深色 / 护眼）、阅读模式切换（翻页 / 滚动）。
+页面设置（字体 / 字号 / 行距 / 页边距 / 对齐，全部落在「设置 → 阅读排版」，改动即时作用于正文并持久化；主题 / 翻页或滚动）、书架列表与网格切换、阅读主题切换（浅色 / 深色 / 护眼）、阅读模式切换（翻页 / 滚动）。
 
 ### 明确不做
 

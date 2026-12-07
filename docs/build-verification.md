@@ -1206,3 +1206,34 @@ BUILD SUCCESSFUL in 2m 13s
 | Lint | **0 errors / 1 warning**（`ObsoleteSdkInt`，自适应图标目录的已知误报） |
 | Debug APK | **22,908,991 字节（21.85 MiB）**，比上一轮 +88 KB（media3-ui + recyclerview） |
 
+## 第三十一轮实测（2026-12-07）：P1 阅读排版（字号/行距/页边距/对齐）+ 设置持久化 + 深色玻璃纠偏
+
+用户这轮的要求：空状态的按钮文案改成「导入」且不要玻璃材质；把 P1 补完；之后由我 push。
+
+1. **空状态主按钮**：文案 `导入第一册 → 导入`（`strings.xml` 的 `shelf_import_cta`），`IosButton` 新增
+   `useGlass: Boolean = true`，空状态传 `false` → 纯色蓝块，不叠光学层。
+2. **阅读排版**：`ui/theme/ReadingTypography.kt` 定义三张档位表（字号 15.5/17.5/20/23sp、行距 1.60/1.88/2.20、
+   页边距 16/24/32dp），`AppearanceState` 增加 `fontSizeIndex / lineSpacingIndex / pageMarginIndex / justify`；
+   `ReaderScreen` 的翻页与滚动两条正文链路、以及 `PageWindow` 的可用宽高估计都改为读这四个值
+   （字号/行距/边距一改，一屏字数必须重算，否则会把正文裁掉）。设置页新增「阅读排版」四行：
+   字号 / 行距 / 页边距 / 对齐，每行由小标题 + 分段控件组成（四个控件直接摞会糊成一块，见 AGENTS.md 第 5 条）。
+3. **持久化**：新增 `data/settings/AppearanceStore.kt`，把 9 个标量写进 `filesDir/settings/appearance.properties`
+   （先写 `.tmp` 再改名，避免半截文件）。没有引入 DataStore：外观只有标量、首帧就要读，`Properties` 足够；
+   读取时逐项校验，坏值/越界值回落到该项默认值，而不是整体判空。
+4. **深色玻璃纠偏**：深色主题下标题栏会被 `haze-glass` 的浅色底托成灰白（截图实测）。
+   现在 `GlassScreen` / `IosTabBar` 按 `tokens.card.luminance() < 0.4` 分流：深色走 `frostedSurface(0.94)`，
+   浅色继续走 Haze 真模糊；同时 `liquidOptics` 的高光按底色亮度缩放（深色只要三成），避免墨黑栏泛灰。
+
+命令与结果：
+
+```
+./gradlew --offline app:testDebugUnitTest app:lintDebug app:assembleDebug
+BUILD SUCCESSFUL in 1m 48s
+```
+
+| 项 | 结果 |
+|---|---|
+| 单元测试 | **344 个 / 51 个测试类 / 0 失败**（新增 `ReadingTypographyTest` 4 例、`AppearanceStoreTest` 3 例、2 张排版截图） |
+| Lint | **0 errors / 1 warning**（`ObsoleteSdkInt` 已知误报） |
+| Debug APK | **23,132,385 字节（22.06 MiB）** |
+| 截图 | **37 张**（新增 `34-reader-large-type.png`、`35-reader-left-align.png`） |

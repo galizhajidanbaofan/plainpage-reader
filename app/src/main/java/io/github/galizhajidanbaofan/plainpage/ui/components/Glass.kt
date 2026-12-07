@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
@@ -76,7 +77,7 @@ fun Modifier.frostedSurface(
     alpha: Float = 0.72f,
 ): Modifier = this
     .background(color = tint.copy(alpha = tint.alpha * alpha), shape = RoundedCornerShape(cornerRadius))
-    .liquidOptics(cornerRadius)
+    .liquidOptics(cornerRadius, sheenScale = sheenScaleFor(tint))
 
 /** 标记「这里画出来的像素可以被采样」。关掉玻璃时不挂任何节点，零开销。 */
 fun Modifier.glassSource(state: HazeState, enabled: Boolean): Modifier =
@@ -110,39 +111,52 @@ fun Modifier.liquidGlass(
                 // 玻璃本体靠 tintAlpha 上色，和兜底层叠起来大约是 0.4 的观感，
                 // 背景越花越能看出层次，这正是液态玻璃想要的效果。
                 tint(tintColor.copy(alpha = tintAlpha))
+                // GlassStyle.regular 自带一层偏白的底，深色主题下会把栏托成灰白色（实测）。
+                // 这里用当前主题的底色覆盖掉，玻璃才跟着纸黑走。
+                backgroundColor(tintColor.copy(alpha = 0.10f))
                 shape(RoundedCornerShape(cornerRadius))
                 // 参考稿的观感来自「高饱和 + 微增益对比」：模糊后的背景不能发灰。
                 // 之前 1.40 + contrast(0.05) 会把浅色底压成灰调，标签栏看起来「脏」。
                 // 现在只保留一点点饱和度，颜色交给后面的 tint 和白高光。
                 chromaMultiplier(1.12f)
             },
-        ).liquidOptics(cornerRadius)
+        ).liquidOptics(cornerRadius, sheenScale = sheenScaleFor(tintColor))
 }
+
+/**
+ * 高光强度按底色明暗缩放。
+ *
+ * 光学层全是白色高光：纸白底上看是「玻璃反光」，墨黑底上却会糊成一层灰罩
+ * （实测深色主题的标题栏会变成浅灰）。深色底只保留约三成高光，边缘暗线相应减弱。
+ */
+private fun sheenScaleFor(tint: Color): Float =
+    if (tint.luminance() < 0.4f) 0.32f else 1f
 
 /**
  * 玻璃的光学层：对角高光、上缘亮线、下缘暗沿、左右边缘折射。
  *
  * 全部是普通的 Rect/Path 绘制，不额外开图层、不做离屏模糊，滚动时不会掉帧。
  */
-fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
+fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp, sheenScale: Float = 1f): Modifier = drawWithCache {
     val radiusPx = cornerRadius.toPx()
+    val sheenAmount = sheenScale.coerceIn(0f, 1f)
     val corner = CornerRadius(radiusPx, radiusPx)
     val outline = Path().apply {
         addRoundRect(RoundRect(Rect(Offset.Zero, size), corner))
     }
     // 45° 对角高光：两端亮、中间透明（CSS 里 rgba(255,255,255,.8) → transparent → rgba(255,255,255,.8)）。
     val sheen = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.30f),
-        0.16f to Color.White.copy(alpha = 0.02f),
+        0f to Color.White.copy(alpha = 0.30f * sheenAmount),
+        0.16f to Color.White.copy(alpha = 0.02f * sheenAmount),
         0.5f to Color.Transparent,
-        0.84f to Color.White.copy(alpha = 0.02f),
-        1f to Color.White.copy(alpha = 0.26f),
+        0.84f to Color.White.copy(alpha = 0.02f * sheenAmount),
+        1f to Color.White.copy(alpha = 0.26f * sheenAmount),
         start = Offset.Zero,
         end = Offset(size.width, size.height),
     )
     // 上缘的亮带：玻璃表面迎着光的那一条。
     val topGlow = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.55f),
+        0f to Color.White.copy(alpha = 0.55f * sheenAmount),
         1f to Color.Transparent,
         startY = 0f,
         endY = size.height.coerceAtMost(14.dp.toPx()),
@@ -150,14 +164,14 @@ fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
     // 左右边缘的折射带：向内 6dp 迅速消失。
     val edge = 6.dp.toPx()
     val leftRefraction = Brush.horizontalGradient(
-        0f to Color.White.copy(alpha = 0.16f),
+        0f to Color.White.copy(alpha = 0.16f * sheenAmount),
         1f to Color.Transparent,
         startX = 0f,
         endX = edge,
     )
     val rightRefraction = Brush.horizontalGradient(
         0f to Color.Transparent,
-        1f to Color.White.copy(alpha = 0.12f),
+        1f to Color.White.copy(alpha = 0.12f * sheenAmount),
         startX = size.width - edge,
         endX = size.width,
     )
@@ -174,20 +188,20 @@ fun Modifier.liquidOptics(cornerRadius: Dp = 0.dp): Modifier = drawWithCache {
             )
             // 上缘亮线 / 下缘暗沿：一像素级别的「厚度」。
             drawLine(
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.65f * sheenAmount),
                 start = Offset(0f, 0.75f),
                 end = Offset(size.width, 0.75f),
                 strokeWidth = 1.5f,
             )
             drawLine(
-                color = Color.Black.copy(alpha = 0.06f),
+                color = Color.Black.copy(alpha = 0.06f * (2f - sheenAmount)),
                 start = Offset(0f, size.height - 0.75f),
                 end = Offset(size.width, size.height - 0.75f),
                 strokeWidth = 1.5f,
             )
             // 内缩一圈的极淡暗环，读起来像玻璃边缘的折射。
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.03f),
+                color = Color.Black.copy(alpha = 0.03f * (2f - sheenAmount)),
                 topLeft = Offset(1.5f, 1.5f),
                 size = Size(size.width - 3f, size.height - 3f),
                 cornerRadius = CornerRadius(
@@ -223,10 +237,14 @@ fun GlassScreen(
                 .fillMaxWidth()
                 .height(glassHeaderPadding(headerBlockHeight))
                 .then(
-                    if (glassOn) {
-                        Modifier.liquidGlass(state, tokens.card, true)
-                    } else {
-                        Modifier.background(tokens.card)
+                    when {
+                        !glassOn -> Modifier.background(tokens.card)
+                        // 深色主题：haze-glass 的浅色底会把墨黑栏托成灰白（实测），
+                        // 改用高不透明度的磨砂面，观感接近 iOS 深色材质，且不会泛灰。
+                        tokens.card.luminance() < 0.4f ->
+                            Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.94f)
+
+                        else -> Modifier.liquidGlass(state, tokens.card, true)
                     },
                 ),
         ) {

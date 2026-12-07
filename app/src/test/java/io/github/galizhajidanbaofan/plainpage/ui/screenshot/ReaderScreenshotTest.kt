@@ -78,6 +78,7 @@ class ReaderScreenshotTest {
         mode: ReadingMode = ReadingMode.PAGED,
         font: io.github.galizhajidanbaofan.plainpage.ui.ReadingFont =
             io.github.galizhajidanbaofan.plainpage.ui.ReadingFont.SYSTEM,
+        appearanceOverride: (AppearanceState) -> AppearanceState = { it },
         scrollFraction: Float = 0f,
         chunk: (Int) -> String = { index ->
             val start = ScrollChunkMath.charOffsetOf(index)
@@ -85,7 +86,9 @@ class ReaderScreenshotTest {
         },
     ) {
         compose.setContent {
-            CompositionLocalProvider(LocalAppearance provides AppearanceState(readingMode = mode, font = font)) {
+            CompositionLocalProvider(
+                LocalAppearance provides appearanceOverride(AppearanceState(readingMode = mode, font = font)),
+            ) {
                 PlainPageTheme(tokens = tokens) {
                     ReaderContent(
                         state = state,
@@ -169,6 +172,28 @@ class ReaderScreenshotTest {
         tokens = ThemeTokensCatalog.Light,
         file = "14-reader-kai.png",
         font = io.github.galizhajidanbaofan.plainpage.ui.ReadingFont.KAI,
+    )
+
+    /** 大字号 + 宽松行距 + 宽边距：验证「阅读排版」三项是真的作用到正文上。 */
+    @Test
+    fun readerLargeType() = render(
+        state = ready(),
+        tokens = ThemeTokensCatalog.Light,
+        file = "34-reader-large-type.png",
+        appearanceOverride = {
+            it.copy(fontSizeIndex = 3, lineSpacingIndex = 2, pageMarginIndex = 2)
+        },
+    )
+
+    /** 左对齐 + 小字号 + 窄边距：对照上一张，证明对齐与边距也在生效。 */
+    @Test
+    fun readerLeftAligned() = render(
+        state = ready(),
+        tokens = ThemeTokensCatalog.Light,
+        file = "35-reader-left-align.png",
+        appearanceOverride = {
+            it.copy(fontSizeIndex = 0, lineSpacingIndex = 0, pageMarginIndex = 0, justify = false)
+        },
     )
 
     /** 等线：细黑 + 补了字距的正文观感（系统无衬线 Light 字重近似）。 */

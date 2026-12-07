@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -390,10 +391,12 @@ fun IosButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** 是否跟随全局玻璃材质；关掉就是纯色块（用户要求空状态的主按钮保持素色）。 */
+    useGlass: Boolean = true,
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    val glass = LocalAppearance.current.glass
+    val glass = useGlass && LocalAppearance.current.glass
     val shape = RoundedCornerShape(12.dp)
     val fill = if (enabled) tokens.accent else tokens.fill
     Box(
@@ -456,8 +459,11 @@ fun IosTabBar(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (glass && glassState != null) {
+                if (glass && glassState != null && tokens.card.luminance() >= 0.4f) {
                     Modifier.liquidGlass(glassState, tokens.card, enabled = true)
+                } else if (glass && glassState != null) {
+                    // 深色主题不走向量模糊，直接高不透明度磨砂（见 GlassScreen 里的说明）。
+                    Modifier.frostedSurface(tokens.card, 0.dp, alpha = 0.94f)
                 } else if (glass) {
                     Modifier
                         .background(tokens.card.copy(alpha = 0.80f))

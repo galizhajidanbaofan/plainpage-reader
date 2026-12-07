@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingFonts
+import io.github.galizhajidanbaofan.plainpage.ui.theme.ReadingTypography
 import io.github.galizhajidanbaofan.plainpage.ui.LocalAppearance
 import io.github.galizhajidanbaofan.plainpage.ui.ReadingMode
 import io.github.galizhajidanbaofan.plainpage.ui.components.IosNavBar
@@ -157,16 +158,22 @@ internal fun ReaderContent(
             )
             HorizontalDivider(color = tokens.divider, thickness = 1.dp)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val bodyStyle = ReadingFonts.apply(styles.readingBody, LocalAppearance.current.font)
+                val appearance = LocalAppearance.current
+                val bodyStyle = ReadingTypography.bodyStyle(
+                    ReadingFonts.apply(styles.readingBody, appearance.font),
+                    appearance,
+                )
                 val density = LocalDensity.current
                 val fontDp = with(density) { bodyStyle.fontSize.toDp().value }
                 val lineDp = with(density) {
                     bodyStyle.lineHeightOrFallback().toDp().value
                 }
                 // 只在翻页模式下量窗口：滚动模式按固定字符块切，与屏幕尺寸无关。
-                val availableWidthDp = maxWidth.value - PAGE_HORIZONTAL * 2
+                val horizontalMargin = ReadingTypography.pageMargin(appearance)
+                val availableWidthDp = maxWidth.value - horizontalMargin * 2
                 val availableHeightDp = maxHeight.value - PAGE_VERTICAL * 2
                 LaunchedEffect(mode, availableWidthDp, availableHeightDp, fontDp, lineDp) {
+                    // 字号/行距/边距一改，一屏能放的字数就变了，必须重新估窗口。
                     if (mode == ReadingMode.PAGED) {
                         onWindowChange(
                             PageWindow.estimate(availableWidthDp, availableHeightDp, fontDp, lineDp),
@@ -394,8 +401,11 @@ private fun PagedBody(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    val font = LocalAppearance.current.font
-    val bodyStyle = remember(font) { ReadingFonts.apply(styles.readingBody, font) }
+    val appearance = LocalAppearance.current
+    val bodyStyle = remember(appearance) {
+        ReadingTypography.bodyStyle(ReadingFonts.apply(styles.readingBody, appearance.font), appearance)
+    }
+    val horizontalMargin = ReadingTypography.pageMargin(appearance).dp
     val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
 
     Box(
@@ -433,12 +443,13 @@ private fun PagedBody(
                     caption = page.caption,
                     style = bodyStyle,
                     color = tokens.textSecondary,
+                    horizontalMargin = horizontalMargin,
                 )
             } else {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 26.dp, vertical = 24.dp),
+                        .padding(horizontal = horizontalMargin, vertical = 24.dp),
                 ) {
                     if (page.lossyHint) {
                         Text(
@@ -470,11 +481,12 @@ private fun PicturePage(
     caption: String?,
     style: androidx.compose.ui.text.TextStyle,
     color: androidx.compose.ui.graphics.Color,
+    horizontalMargin: androidx.compose.ui.unit.Dp,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 26.dp, vertical = 24.dp),
+            .padding(horizontal = horizontalMargin, vertical = 24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -545,8 +557,11 @@ private fun ScrollBody(
 ) {
     val tokens = LocalThemeTokens.current
     val styles = LocalTextStyles.current
-    val font = LocalAppearance.current.font
-    val bodyStyle = remember(font) { ReadingFonts.apply(styles.readingBody, font) }
+    val appearance = LocalAppearance.current
+    val bodyStyle = remember(appearance) {
+        ReadingTypography.bodyStyle(ReadingFonts.apply(styles.readingBody, appearance.font), appearance)
+    }
+    val horizontalMargin = ReadingTypography.pageMargin(appearance).dp
     val chunkCount = ScrollChunkMath.chunkCount(ready.charCount)
     if (chunkCount == 0) {
         ReaderMessage(text = stringResource(R.string.reader_error_empty))
@@ -584,7 +599,7 @@ private fun ScrollBody(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 26.dp, vertical = 24.dp),
+        contentPadding = PaddingValues(horizontal = horizontalMargin, vertical = 24.dp),
     ) {
         itemsIndexed(
             items = (0 until chunkCount).toList(),
@@ -668,8 +683,7 @@ internal fun Modifier.pageTurnGestures(
     }
 }
 
-/** 正文区的左右/上下内边距，量窗口时要扣掉（与正文 Column 的 padding 保持一致）。 */
-private const val PAGE_HORIZONTAL = 26f
+/** 正文区的上下内边距，量窗口时要扣掉（与正文 Column 的 padding 保持一致）；左右来自外观设置。 */
 private const val PAGE_VERTICAL = 24f
 
 /** 行高没设时按 1.6 倍字号估，和 [io.github.galizhajidanbaofan.plainpage.ui.theme.PlainPageTextStyles] 的惯例一致。 */

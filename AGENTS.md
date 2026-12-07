@@ -25,7 +25,9 @@
 - 玻璃 = **Haze 模糊（主）+ 少量 tint（辅）+ 光学层**；
 - `liquidGlass()` 的兜底底色 ≤ 0.20，玻璃自身 tint ≤ 0.35；两者相加不要超过 0.5；
 - 觉得「看不清字」时，先调光学层的边缘暗环和文字对比，**不要**回去加厚白底；
-- 当前参数：`tintAlpha = 0.30f`、`fallbackAlpha = 0.16f`、`chromaMultiplier(1.40f)`、`contrast(0.05f)`；
+- 当前参数：`tintAlpha = 0.38f`、`fallbackAlpha = 0.16f`、`chromaMultiplier(1.12f)`（不再用 `contrast`）；
+- **深色主题不走向量模糊**：`haze-glass` 的浅色底会把墨黑栏托成灰白，深色一律用 `frostedSurface(card, 0.94)`；
+- 排版设置（字号/行距/页边距/对齐）改动后必须重算 `PageWindow`，否则正文一屏会被裁掉；
 - `contrast()` 是 **-1..1 的增量**，不是倍数（传 1.06 会直接崩）。
 - **材质统一走 `Modifier.frostedSurface(tint, cornerRadius, alpha)`**（`ui/components/Glass.kt`）：
   导航栏 0.86、大标题栏 0.90、按钮 0.94、Toast 0.82、弹窗 0.94；

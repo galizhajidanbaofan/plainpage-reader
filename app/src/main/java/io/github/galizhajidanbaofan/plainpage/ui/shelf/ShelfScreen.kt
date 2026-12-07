@@ -1040,6 +1040,7 @@ private fun EmptyShelf(onImport: () -> Unit, modifier: Modifier = Modifier) {
         io.github.galizhajidanbaofan.plainpage.ui.components.IosButton(
             text = stringResource(R.string.shelf_import_cta),
             onClick = onImport,
+            useGlass = false,
         )
     }
 }

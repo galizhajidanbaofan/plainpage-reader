@@ -6,9 +6,9 @@
     <string name="nav_settings">设置</string>
 
     <string name="shelf_kicker_count">%1$d 本</string>
-    <string name="shelf_import_cta">导入第一本书</string>
+    <string name="shelf_import_cta">导入</string>
     <string name="shelf_empty_title">这里还空着</string>
-    <string name="shelf_empty_hint">支持 EPUB / TXT / PDF / DOCX / Markdown / HTML。</string>
+    <string name="shelf_empty_hint">支持 EPUB / TXT / PDF / DOCX / Markdown 等格式。</string>
     <string name="shelf_import">导入</string>
     <string name="shelf_importing">导入中…</string>
     <string name="shelf_meta">%1$s · %2$s · %3$s</string>
@@ -109,4 +109,21 @@
     <string name="category_created">已新建「%1$s」</string>
     <string name="category_renamed">已改名为「%1$s」</string>
     <string name="category_deleted">已删除「%1$s」</string>
+    <string name="settings_typography">阅读排版</string>
+    <string name="settings_font_size">字号</string>
+    <string name="settings_font_size_small">小</string>
+    <string name="settings_font_size_normal">标准</string>
+    <string name="settings_font_size_large">大</string>
+    <string name="settings_font_size_xlarge">特大</string>
+    <string name="settings_line_spacing">行距</string>
+    <string name="settings_line_spacing_tight">紧凑</string>
+    <string name="settings_line_spacing_normal">标准</string>
+    <string name="settings_line_spacing_loose">宽松</string>
+    <string name="settings_page_margin">页边距</string>
+    <string name="settings_page_margin_narrow">窄</string>
+    <string name="settings_page_margin_normal">标准</string>
+    <string name="settings_page_margin_wide">宽</string>
+    <string name="settings_align">对齐</string>
+    <string name="settings_align_justify">两端对齐</string>
+    <string name="settings_align_start">左对齐</string>
 </resources>

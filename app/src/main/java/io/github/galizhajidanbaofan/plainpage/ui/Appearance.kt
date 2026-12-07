@@ -31,6 +31,14 @@ data class AppearanceState(
     val shelfLayout: ShelfLayout = ShelfLayout.LIST,
     val readingMode: ReadingMode = ReadingMode.PAGED,
     val font: ReadingFont = ReadingFont.SYSTEM,
+    /** 正文字号档位，索引指向 `ReadingTypography.fontSizes`。 */
+    val fontSizeIndex: Int = 1,
+    /** 行距档位，索引指向 `ReadingTypography.lineFactors`。 */
+    val lineSpacingIndex: Int = 1,
+    /** 页边距档位，索引指向 `ReadingTypography.pageMargins`。 */
+    val pageMarginIndex: Int = 1,
+    /** 正文是否两端对齐；关掉就是左对齐（西文长句更常见）。 */
+    val justify: Boolean = true,
     /** 玻璃效果：标题栏/标签栏用磨砂材质，默认开启（见 docs/design-system.md）。 */
     val glass: Boolean = true,
 )
@@ -39,7 +47,19 @@ val LocalAppearance = staticCompositionLocalOf { AppearanceState() }
 
 /** 让外观状态在进程被回收后仍能恢复（UI 切换不该因为旋转/后台而被重置）。 */
 val AppearanceSaver: Saver<AppearanceState, Any> = listSaver(
-    save = { listOf(it.theme.name, it.shelfLayout.name, it.readingMode.name, it.font.name, it.glass.toString()) },
+    save = {
+        listOf(
+            it.theme.name,
+            it.shelfLayout.name,
+            it.readingMode.name,
+            it.font.name,
+            it.glass.toString(),
+            it.fontSizeIndex.toString(),
+            it.lineSpacingIndex.toString(),
+            it.pageMarginIndex.toString(),
+            it.justify.toString(),
+        )
+    },
     restore = { saved ->
         // 用 getOrNull 而不是下标：以后加字段时，旧进程留下的存档也能救回来，不必崩一次。
         AppearanceState(
@@ -52,6 +72,10 @@ val AppearanceSaver: Saver<AppearanceState, Any> = listSaver(
             font = saved.getOrNull(3)?.toString()?.let { runCatching { ReadingFont.valueOf(it) }.getOrNull() }
                 ?: ReadingFont.SYSTEM,
             glass = saved.getOrNull(4)?.toString()?.toBooleanStrictOrNull() ?: true,
+            fontSizeIndex = saved.getOrNull(5)?.toString()?.toIntOrNull() ?: 1,
+            lineSpacingIndex = saved.getOrNull(6)?.toString()?.toIntOrNull() ?: 1,
+            pageMarginIndex = saved.getOrNull(7)?.toString()?.toIntOrNull() ?: 1,
+            justify = saved.getOrNull(8)?.toString()?.toBooleanStrictOrNull() ?: true,
         )
     },
 )

@@ -6,6 +6,7 @@ import io.github.galizhajidanbaofan.plainpage.data.importing.BookImporter
 import io.github.galizhajidanbaofan.plainpage.data.importing.booksDirectory
 import io.github.galizhajidanbaofan.plainpage.data.local.PlainPageDatabase
 import io.github.galizhajidanbaofan.plainpage.data.repository.RoomBookRepository
+import io.github.galizhajidanbaofan.plainpage.data.settings.AppearanceStore
 import io.github.galizhajidanbaofan.plainpage.domain.engine.ReaderEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.doc.DocumentTextEngine
 import io.github.galizhajidanbaofan.plainpage.domain.engine.epub.EpubReaderEngine
@@ -33,6 +34,9 @@ class AppContainer(context: Context) {
     private val database: PlainPageDatabase by lazy { PlainPageDatabase.build(appContext) }
 
     val bookRepository: BookRepository by lazy { RoomBookRepository(database.bookDao(), database.categoryDao()) }
+
+    /** 外观设置（主题/字体/排版/玻璃）的落盘，UI 首帧同步读一次，之后每次改动异步写。 */
+    val appearanceStore: AppearanceStore by lazy { AppearanceStore(appContext) }
 
     /**
      * 按格式造引擎。还没有实现的格式返回 null，由 UI 显示「还没接入」而不是假装打开成功。

@@ -100,6 +100,48 @@ fun SettingsScreen(
                 )
             }
 
+            IosSectionHeader(text = stringResource(R.string.settings_typography))
+            TypographyRow(
+                label = stringResource(R.string.settings_font_size),
+                options = listOf(
+                    stringResource(R.string.settings_font_size_small),
+                    stringResource(R.string.settings_font_size_normal),
+                    stringResource(R.string.settings_font_size_large),
+                    stringResource(R.string.settings_font_size_xlarge),
+                ),
+                selectedIndex = appearance.fontSizeIndex,
+                onSelect = { index -> onAppearanceChange(appearance.copy(fontSizeIndex = index)) },
+            )
+            TypographyRow(
+                label = stringResource(R.string.settings_line_spacing),
+                options = listOf(
+                    stringResource(R.string.settings_line_spacing_tight),
+                    stringResource(R.string.settings_line_spacing_normal),
+                    stringResource(R.string.settings_line_spacing_loose),
+                ),
+                selectedIndex = appearance.lineSpacingIndex,
+                onSelect = { index -> onAppearanceChange(appearance.copy(lineSpacingIndex = index)) },
+            )
+            TypographyRow(
+                label = stringResource(R.string.settings_page_margin),
+                options = listOf(
+                    stringResource(R.string.settings_page_margin_narrow),
+                    stringResource(R.string.settings_page_margin_normal),
+                    stringResource(R.string.settings_page_margin_wide),
+                ),
+                selectedIndex = appearance.pageMarginIndex,
+                onSelect = { index -> onAppearanceChange(appearance.copy(pageMarginIndex = index)) },
+            )
+            TypographyRow(
+                label = stringResource(R.string.settings_align),
+                options = listOf(
+                    stringResource(R.string.settings_align_justify),
+                    stringResource(R.string.settings_align_start),
+                ),
+                selectedIndex = if (appearance.justify) 0 else 1,
+                onSelect = { index -> onAppearanceChange(appearance.copy(justify = index == 0)) },
+            )
+
             IosSectionHeader(text = stringResource(R.string.settings_reading_mode))
             IosSegmentedControl(
                 options = listOf(
@@ -165,6 +207,36 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(TAB_BAR_CLEARANCE))
         }
             },
+        )
+    }
+}
+
+/**
+ * 「标签 + 分段控件」一行。
+ *
+ * 四个控件直接摞在一起会糊成一整块（每块都有圆角底色，中间没有呼吸），
+ * 所以统一加上小标题与间距：标签到控件 6dp、控件到下一行 14dp（AGENTS.md 第 5 条）。
+ */
+@Composable
+private fun TypographyRow(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val tokens = LocalThemeTokens.current
+    val styles = LocalTextStyles.current
+    Column(modifier = Modifier.padding(bottom = 14.dp)) {
+        Text(
+            text = label,
+            style = styles.rowSubtitle,
+            color = tokens.textSecondary,
+            modifier = Modifier.padding(start = 32.dp, bottom = 6.dp),
+        )
+        IosSegmentedControl(
+            options = options,
+            selectedIndex = selectedIndex.coerceIn(options.indices),
+            onSelect = onSelect,
         )
     }
 }
